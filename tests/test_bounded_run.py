@@ -18,7 +18,7 @@ class BoundedRunTests(unittest.TestCase):
     def setUp(self) -> None:
         self.temporary = tempfile.TemporaryDirectory()
         self.addCleanup(self.temporary.cleanup)
-        self.target = Path(self.temporary.name) / "target"
+        self.target = (Path(self.temporary.name) / "target").resolve()
         self.target.mkdir()
 
     def cli(self, *arguments: str, write: bool = True):

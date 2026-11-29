@@ -17,9 +17,9 @@ class RamGuardTests(unittest.TestCase):
     def setUp(self) -> None:
         self.temporary = tempfile.TemporaryDirectory()
         self.addCleanup(self.temporary.cleanup)
-        self.root = Path(self.temporary.name) / "shm"
+        self.root = (Path(self.temporary.name) / "shm").resolve()
         self.root.mkdir()
-        self.meminfo = Path(self.temporary.name) / "meminfo"
+        self.meminfo = (Path(self.temporary.name) / "meminfo").resolve()
         self.meminfo.write_text(
             "MemTotal: 1048576 kB\n"
             "MemAvailable: 524288 kB\n"

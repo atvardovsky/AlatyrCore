@@ -17,9 +17,9 @@ class DiskGuardTests(unittest.TestCase):
     def setUp(self) -> None:
         self.temporary = tempfile.TemporaryDirectory()
         self.addCleanup(self.temporary.cleanup)
-        self.target = Path(self.temporary.name) / "target"
+        self.target = (Path(self.temporary.name) / "target").resolve()
         self.target.mkdir()
-        self.temp_root = Path(self.temporary.name) / "temp"
+        self.temp_root = (Path(self.temporary.name) / "temp").resolve()
         self.temp_root.mkdir()
 
     def write(self, path: Path, size: int, age_days: float) -> Path:
