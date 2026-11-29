@@ -155,6 +155,12 @@ jobs:
           tests.test_validation_context
           tests.test_worker_communication
           tests.test_conformance_artifacts
+      - name: Run disk and RAM guard regressions
+        env:
+          ALATYR_CHILD_CAPACITY: "2"
+        run: >-
+          python -B tools/check_source_unit_tests.py --test-module
+          tests.test_bounded_run tests.test_disk_guard tests.test_ram_guard
       - name: Summarize source-check diagnostics
         if: always()
         run: python tools/summarize_source_check_report.py "${{ runner.temp }}/alatyr-source-checks-${{ runner.os }}.json" --allow-missing --github-step-summary
