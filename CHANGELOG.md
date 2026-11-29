@@ -14,6 +14,10 @@
   pruning of stale ignored build/test artifacts. Prune is a dry run by default,
   preserves sibling evidence, and rejects symlink, mount-point and path-escape
   removal.
+- Add cross-platform `ram-guard` for host-memory and shared-memory audits,
+  preflight thresholds, and explicit pruning of stale RAM-backed test
+  artifacts. Linux active-file detection is best-effort; other platforms use an
+  explicit shared-memory root.
 
 ## 0.1.0-alpha.145 - 2026-11-27
 

@@ -198,7 +198,10 @@ class DiskGuardTests(unittest.TestCase):
         self.write(outside / "artifact", 4096, 10)
         builds = self.target / ".runtime-builds"
         builds.mkdir()
-        (builds / "link").symlink_to(outside, target_is_directory=True)
+        try:
+            (builds / "link").symlink_to(outside, target_is_directory=True)
+        except OSError:
+            self.skipTest("symlinks are unavailable")
         result = self.cli(
             "prune",
             "--target",

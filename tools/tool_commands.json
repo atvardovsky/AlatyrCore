@@ -421,6 +421,12 @@
       "write_scope": "target-and-temp-ignored-artifacts-with-explicit-apply"
     },
     {
+      "name": "ram-guard",
+      "script": "ram_guard.py",
+      "purpose": "audit RAM pressure and prune explicitly allowlisted stale shared-memory artifacts",
+      "write_scope": "ram-backed-artifacts-with-explicit-apply"
+    },
+    {
       "name": "team-task-update",
       "script": "team_task_update.py",
       "purpose": "preview validated team point metadata and optionally apply an exact reviewed draft",

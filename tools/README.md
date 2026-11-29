@@ -919,6 +919,7 @@ python3 tools/alatyr.py point-keeper --target . check --point P-17 --role review
 python3 tools/alatyr.py point-keeper --target . preflight --deploy-set D-20261120-A --current-revision SHA
 python3 tools/alatyr.py bounded-run --target . --write --task TASK_ID --kind command --max-inline-bytes 4096 -- npm test
 python3 tools/alatyr.py disk-guard audit --target . --target-root .runtime-builds --cache-root .ai/local/runtime-state --cache-name .next --cache-name node_modules
+python3 tools/alatyr.py ram-guard audit --pattern 'stem*' --older-than-days 1
 ```
 
 See [Point Keeper](../docs/point-keeper.md#handoff-and-review) for selected-task
@@ -926,7 +927,9 @@ takeover, reviewed task metadata updates, and exact staged-commit review. See
 [Bounded Tool Output](../docs/source-optimization/bounded-tool-output.md) for
 command-output capture and context bounds, and
 [Disk Pressure Guard](../docs/source-optimization/disk-pressure.md) for stale
-build/test artifact retention.
+build/test artifact retention and
+[RAM Pressure Guard](../docs/source-optimization/ram-pressure.md) for
+shared-memory and host-memory pressure.
 
 Windows PowerShell:
 
@@ -1120,6 +1123,9 @@ The stable command set is:
 - `disk-guard`: reports disk pressure and stale ignored build/test artifacts;
   `prune` is dry-run by default, requires `--apply`, preserves sibling evidence,
   and refuses paths outside the target or explicit temporary roots
+- `ram-guard`: reports cross-platform host-memory and shared-memory pressure,
+  lists stale RAM-backed test artifacts, and prunes only pattern-selected,
+  inactive, age-qualified entries with explicit `--apply`
 
 Source validation also includes `tool-complexity`, a no-growth guardrail for
 known oversized Python functions. It does not claim the validator is already

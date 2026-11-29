@@ -113,6 +113,7 @@ EXPECTED_COMMANDS = {
     "point-keeper",
     "bounded-run",
     "disk-guard",
+    "ram-guard",
     "team-task-update",
     "clean-artifacts",
 }
@@ -128,6 +129,7 @@ ALLOWED_WRITE_SCOPES = {
     "local-source-artifacts-with-explicit-apply",
     "target-generated-surfaces-with-explicit-apply",
     "target-and-temp-ignored-artifacts-with-explicit-apply",
+    "ram-backed-artifacts-with-explicit-apply",
 }
 
 

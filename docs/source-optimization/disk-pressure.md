@@ -81,6 +81,13 @@ Use `--temp-root /dev/shm` for RAM-backed test copies only after confirming no
 test is active. The guard cannot prove that a directory is unused; it only
 checks age, path containment, symlinks and mount points.
 
+## Cross-platform behavior
+
+The guard uses `pathlib`, `shutil.disk_usage` and ordinary filesystem walking,
+with no `/tmp`, `/dev/shm` or Unix-only default. Pass explicit target roots and
+temporary roots that exist on the host. On Windows, use relative target roots
+such as `target-work\cache`; escape, symlink and mount-point checks still apply.
+
 ## Safety boundaries
 
 - `--target-root` and `--cache-root` must be relative to the target; paths that
