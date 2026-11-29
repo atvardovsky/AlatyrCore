@@ -409,6 +409,12 @@
       "write_scope": "none"
     },
     {
+      "name": "bounded-run",
+      "script": "bounded_run.py",
+      "purpose": "run a command with bounded inline output and store the full artifact",
+      "write_scope": "target-ignored-runtime-with-explicit-write"
+    },
+    {
       "name": "team-task-update",
       "script": "team_task_update.py",
       "purpose": "preview validated team point metadata and optionally apply an exact reviewed draft",

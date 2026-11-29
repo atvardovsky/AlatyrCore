@@ -917,10 +917,13 @@ python3 tools/alatyr.py context-closure --before tmp/context-costs-before.json -
 python3 tools/alatyr.py point-keeper --target . status --current-revision SHA
 python3 tools/alatyr.py point-keeper --target . check --point P-17 --role reviewer
 python3 tools/alatyr.py point-keeper --target . preflight --deploy-set D-20261120-A --current-revision SHA
+python3 tools/alatyr.py bounded-run --target . --write --task TASK_ID --kind command --max-inline-bytes 4096 -- npm test
 ```
 
 See [Point Keeper](../docs/point-keeper.md#handoff-and-review) for selected-task
-takeover, reviewed task metadata updates, and exact staged-commit review.
+takeover, reviewed task metadata updates, and exact staged-commit review. See
+[Bounded Tool Output](../docs/source-optimization/bounded-tool-output.md) for
+command-output capture and context bounds.
 
 Windows PowerShell:
 
@@ -1107,6 +1110,10 @@ The stable command set is:
 - `point-keeper`: read-only role-scoped point view and deploy-set preflight over
   team task records and change packages; blocks pending, in-review, blocked,
   missing-evidence, and frozen-drift points without granting state authority
+- `bounded-run`: runs an explicit command, stores stdout/stderr in the ignored
+  runtime store up to its blob limit, and returns only a bounded head/tail,
+  digest, exit code and summary; requires `--write` and preserves the command
+  exit code
 
 Source validation also includes `tool-complexity`, a no-growth guardrail for
 known oversized Python functions. It does not claim the validator is already

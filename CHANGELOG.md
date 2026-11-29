@@ -6,6 +6,10 @@
   history across worktrees, check exact discovery before setup, preserve
   case and cleanup outcomes separately, and reuse verified build artifacts
   without claiming test acceptance.
+- Add `bounded-run` for command-output capture: store stdout/stderr in the
+  ignored runtime store up to its blob limit, return a bounded head/tail plus
+  digest and summary, preserve the command exit code, and require explicit
+  `--write`.
 
 ## 0.1.0-alpha.145 - 2026-11-27
 

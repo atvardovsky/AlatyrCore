@@ -111,6 +111,7 @@ EXPECTED_COMMANDS = {
     "context-closure",
     "read-ledger",
     "point-keeper",
+    "bounded-run",
     "team-task-update",
     "clean-artifacts",
 }
