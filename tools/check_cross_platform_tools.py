@@ -112,6 +112,7 @@ EXPECTED_COMMANDS = {
     "read-ledger",
     "point-keeper",
     "bounded-run",
+    "disk-guard",
     "team-task-update",
     "clean-artifacts",
 }
@@ -126,6 +127,7 @@ ALLOWED_WRITE_SCOPES = {
     "explicit-evidence-output-only",
     "local-source-artifacts-with-explicit-apply",
     "target-generated-surfaces-with-explicit-apply",
+    "target-and-temp-ignored-artifacts-with-explicit-apply",
 }
 
 

@@ -10,6 +10,10 @@
   ignored runtime store up to its blob limit, return a bounded head/tail plus
   digest and summary, preserve the command exit code, and require explicit
   `--write`.
+- Add `disk-guard` for disk-pressure audits, free-space preflight, and explicit
+  pruning of stale ignored build/test artifacts. Prune is a dry run by default,
+  preserves sibling evidence, and rejects symlink, mount-point and path-escape
+  removal.
 
 ## 0.1.0-alpha.145 - 2026-11-27
 

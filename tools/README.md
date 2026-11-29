@@ -918,12 +918,15 @@ python3 tools/alatyr.py point-keeper --target . status --current-revision SHA
 python3 tools/alatyr.py point-keeper --target . check --point P-17 --role reviewer
 python3 tools/alatyr.py point-keeper --target . preflight --deploy-set D-20261120-A --current-revision SHA
 python3 tools/alatyr.py bounded-run --target . --write --task TASK_ID --kind command --max-inline-bytes 4096 -- npm test
+python3 tools/alatyr.py disk-guard audit --target . --target-root .runtime-builds --cache-root .ai/local/runtime-state --cache-name .next --cache-name node_modules
 ```
 
 See [Point Keeper](../docs/point-keeper.md#handoff-and-review) for selected-task
 takeover, reviewed task metadata updates, and exact staged-commit review. See
 [Bounded Tool Output](../docs/source-optimization/bounded-tool-output.md) for
-command-output capture and context bounds.
+command-output capture and context bounds, and
+[Disk Pressure Guard](../docs/source-optimization/disk-pressure.md) for stale
+build/test artifact retention.
 
 Windows PowerShell:
 
@@ -1114,6 +1117,9 @@ The stable command set is:
   runtime store up to its blob limit, and returns only a bounded head/tail,
   digest, exit code and summary; requires `--write` and preserves the command
   exit code
+- `disk-guard`: reports disk pressure and stale ignored build/test artifacts;
+  `prune` is dry-run by default, requires `--apply`, preserves sibling evidence,
+  and refuses paths outside the target or explicit temporary roots
 
 Source validation also includes `tool-complexity`, a no-growth guardrail for
 known oversized Python functions. It does not claim the validator is already
