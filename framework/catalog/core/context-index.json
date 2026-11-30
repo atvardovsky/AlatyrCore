@@ -55,8 +55,8 @@
       "owner_refs": [
         "ALATYR-APPROVAL-001"
       ],
-      "estimated_words": 1334,
-      "content_digest": "sha256:5432862d1a7bfc34914162ddae212cc2ec7eed15f62897a3dce691c17501b389"
+      "estimated_words": 1383,
+      "content_digest": "sha256:b2b317705c7be743695ac776bc812f48af5482b161b48ffb63bd0f79d068c37f"
     },
     {
       "id": "framework.core.bridge-capability-matrix-md",
@@ -484,7 +484,7 @@
       "semantic_refs": [],
       "owner_refs": [],
       "estimated_words": 323,
-      "content_digest": "sha256:e6a0f6073daa47948f000f15f57c3c5ebad05989ef444af26c5530de72a88e68"
+      "content_digest": "sha256:0371ecfe57a14f2e6cab0be3c40a632fa1b3b90f0c671e6ca6c33b625d84e20b"
     },
     {
       "id": "framework.core.semantics-infrastructure-json",

@@ -567,3 +567,8 @@ Reject or revise delegation that:
 - omits a fallback for unavailable or failed subagents
 - accepts delegated output without primary review and final convergence
 - claims cost or quality improvement without measured evidence
+
+`approval-records.md` permits exact non-authorizing reviewed shared-workspace
+notices; capability stays `shared-workspace`, disjoint-write/concurrency checks
+mandatory. Reviews/packets cannot prove native filesystem isolation;
+unknown capabilities stay unknown.

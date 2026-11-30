@@ -65,8 +65,8 @@
       "owner_refs": [
         "ALATYR-DELEGATION-001"
       ],
-      "estimated_words": 4143,
-      "content_digest": "sha256:ba87418732ef1f4033e429f918bd7f088397b7772a81abbaae2199044ae32f96"
+      "estimated_words": 4166,
+      "content_digest": "sha256:3d12f6ab8b5ca01918a11fa178becf68e06fa1541d5daa602e2a97d41daa381f"
     },
     {
       "id": "framework.collaboration.task-decomposition-md",
@@ -86,8 +86,8 @@
       "owner_refs": [
         "ALATYR-DECOMPOSITION-001"
       ],
-      "estimated_words": 3240,
-      "content_digest": "sha256:2c15ad27b22de7a03a90d5380f263383d039d8820e88042cfa8668ec12e108b2"
+      "estimated_words": 3262,
+      "content_digest": "sha256:48b60676961c8ca5b0379cd6fb0fa9497029729c3f76bbe1df2369f94cdc307f"
     },
     {
       "id": "framework.collaboration.team-collaboration-md",

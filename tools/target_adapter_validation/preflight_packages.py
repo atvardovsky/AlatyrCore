@@ -6,6 +6,13 @@ from change_package_contract import ACTIVE_CHANGE_PACKAGE_STATUSES, CHANGE_PACKA
 
 
 def validate_package_prerequisites(validator):
+    from retained_evidence import load_retention_bindings
+    try:
+        if load_retention_bindings(validator.context) is not None:
+            validator.check_change_package_index()
+    except (OSError, ValueError, TypeError) as exc:
+        validator.error("RETAINED_EVIDENCE_INVALID", str(exc), ".ai/assistant/retained-evidence-index.json")
+        return
     path = validator.target_path(".ai/assistant/change-packages/index.json")
     entries = []
     if validator.is_target_file(path):
@@ -20,7 +27,10 @@ def validate_package_prerequisites(validator):
             paths.append(validator.target_path(record))
             known.add(record)
     for package in validator.resolve_change_packages(paths):
-        data = validator.load_json_object(package, "PACKAGE")
+        data, error = validator.historical_json(package)
+        if error is not None:
+            validator.error("PACKAGE_INVALID_JSON", error, validator.rel(package))
+            continue
         if data is not None:
             if not isinstance(data.get("status"), str) or data["status"] not in CHANGE_PACKAGE_STATUSES:
                 validator.error("PACKAGE_STATUS", "package status must be a canonical string", validator.rel(package))

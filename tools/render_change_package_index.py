@@ -37,7 +37,10 @@ def _safe_record_path(target: Path, value: Any) -> Path:
     except ValueError as exc:
         raise ValueError(f"change-package record path escapes target: {value}") from exc
     if not resolved.is_file():
-        raise ValueError(f"change-package record is unavailable: {value}")
+        from retained_evidence import historical_artifact
+        from target_adapter_validation.context import TargetRepositoryView
+        artifact = historical_artifact(TargetRepositoryView(target), value, purpose="historical-package")
+        return target / artifact.storage_path
     return resolved
 
 
@@ -48,11 +51,17 @@ def _load_object(path: Path) -> dict[str, Any]:
     return value
 
 
-def _project_entry(target: Path, entry: Any) -> dict[str, Any]:
+def _project_entry(target: Path, entry: Any, *, view=None) -> dict[str, Any]:
     if not isinstance(entry, dict):
         raise ValueError("change-package index entries must be objects")
-    record_path = _safe_record_path(target, entry.get("record"))
-    record = _load_object(record_path)
+    from retained_evidence import historical_artifact, strict_json
+    from target_adapter_validation.context import TargetRepositoryView
+    snapshot = view if view is not None else TargetRepositoryView(target)
+    artifact = historical_artifact(snapshot, entry.get("record"), purpose="historical-package")
+    record_path = target / artifact.storage_path
+    record = strict_json(artifact.content)
+    if not isinstance(record, dict):
+        raise ValueError(f"{record_path} must contain a JSON object")
     if record.get("record_kind") != "alatyr-change-package":
         raise ValueError(f"{record_path} is not an Alatyr change-package record")
     projection = package_index_projection(record)
@@ -80,6 +89,8 @@ def expected_outputs(target: Path) -> dict[Path, str]:
     """Return desired root and shard index bytes without mutating the target."""
 
     target = target.resolve()
+    from target_adapter_validation.context import TargetRepositoryView
+    view = TargetRepositoryView(target)
     root_path = target / INDEX_PATH
     root = _load_object(root_path)
     if (
@@ -111,7 +122,7 @@ def expected_outputs(target: Path) -> dict[Path, str]:
             raise ValueError(f"{shard_path} has an unsupported shard contract")
         projected_shard = dict(shard)
         projected_shard["records"] = [
-            _project_entry(target, entry) for entry in shard["records"]
+            _project_entry(target, entry, view=view) for entry in shard["records"]
         ]
         rendered_shard = _render(projected_shard)
         outputs[shard_path] = rendered_shard
@@ -124,10 +135,12 @@ def expected_outputs(target: Path) -> dict[Path, str]:
 
     projected_root = dict(root)
     projected_root["records"] = [
-        _project_entry(target, entry) for entry in root["records"]
+        _project_entry(target, entry, view=view) for entry in root["records"]
     ]
     projected_root["shards"] = projected_descriptors
     outputs[root_path] = _render(projected_root)
+    if view.finalize():
+        raise ValueError("retained package inputs changed during index rendering")
     return outputs
 
 

@@ -33,10 +33,11 @@ MAX_HISTORY_TOTAL_BYTES = 16 * 1024 * 1024
 
 
 def _history_read(host, name, budget):
-    from target_adapter_validation.historical_evidence import _safe_file
-    _, raw = _safe_file(host, name, limit=MAX_HISTORY_FILE_BYTES)
+    from retained_evidence import historical_artifact
+    artifact = historical_artifact(host.context, name, purpose="historical-witness")
+    raw = artifact.content
     budget[0] += len(raw)
-    if budget[0] > MAX_HISTORY_TOTAL_BYTES or (host.target / name).stat().st_nlink != 1:
+    if len(raw) > MAX_HISTORY_FILE_BYTES or budget[0] > MAX_HISTORY_TOTAL_BYTES or (host.target / artifact.storage_path).stat().st_nlink != 1:
         raise ValueError('historical path binding exceeds byte budget or uses a hardlink')
     return raw
 

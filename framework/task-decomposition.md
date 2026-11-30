@@ -266,11 +266,11 @@ or stale evidence proves no cause. Execution requires authorization; hashes
 prove identity, not authenticity or causality.
 
 Before implementation, freeze required diagnostic inputs in approved evidence
-paths. Rerun changed live-input checks; historical snapshots never prove current
-validity. Retain source/test copies in target-reviewed inert formats, such as
-`test_case.py.snapshot`; verify actual discovery configuration. After packaging,
-rerun affected prescribed validation without narrowing scope to hide failures.
-Structural/hash checks do not execute it.
+paths; rerun changed live-input checks. History cannot prove current validity.
+Retain source/test copies in target-reviewed inert formats (`test_case.py.snapshot`);
+verify actual discovery configuration. After packaging rerun affected prescribed
+validation without hiding failures through narrower scope; structural/hash checks
+cannot execute it.
 
 Artifact verification accepts 4 MiB per unique path and 16 MiB total. Reads use
 remaining allowance, permitting one overflow-probe byte. Reuse duplicate-path
@@ -479,3 +479,8 @@ Reject or revise decomposition that:
   proof obligation or review
 - treats the second corrective iteration as a new isolated task or omits the
   whole-lifecycle model after systemic escalation
+
+Reviewed historical closure/publication notices follow `approval-records.md`:
+preserve blocked/provisional outcomes/publication observations; no task closure,
+required-proof satisfaction or current-task acceptance exemption. Remote-tracking
+ref movement cannot rewrite publication receipts.

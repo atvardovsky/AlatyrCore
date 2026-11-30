@@ -114,6 +114,7 @@ def build_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument("--change-package", action="append", default=[], type=Path)
     parser.add_argument("--historical-evidence-index", type=Path)
+    parser.add_argument("--reviewed-warning-dispositions", type=Path)
     parser.add_argument("--strict-warnings", action="store_true")
     add_task_arguments(parser)
     parser.add_argument(
@@ -198,6 +199,8 @@ def main() -> int:
         command.append("--enforce-change-package")
     if args.historical_evidence_index is not None:
         command.extend(["--historical-evidence-index", str(args.historical_evidence_index)])
+    if args.reviewed_warning_dispositions is not None:
+        command.extend(["--reviewed-warning-dispositions", str(args.reviewed_warning_dispositions)])
     if args.strict_warnings:
         command.append("--strict-warnings")
     command.extend(task_arguments(task_id=args.task_id, task_class=args.task_class,

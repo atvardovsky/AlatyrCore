@@ -57,6 +57,7 @@ def build_steps(
     problem_models: Iterable[Path] = (),
     require_task_acceptance: bool = False,
     historical_evidence_index: Path | None = None,
+    reviewed_warning_dispositions: Path | None = None,
     summary: bool = False,
 ) -> list[Step]:
     approval_records = tuple(approval_records)
@@ -136,6 +137,8 @@ def build_steps(
         validator_arguments.extend(["--approval-record", str(record)])
     if historical_evidence_index is not None:
         validator_arguments.extend(["--historical-evidence-index", str(historical_evidence_index)])
+    if reviewed_warning_dispositions is not None:
+        validator_arguments.extend(["--reviewed-warning-dispositions", str(reviewed_warning_dispositions)])
     for package in packages:
         validator_arguments.extend(["--change-package", str(package)])
     if packages or package_required:
@@ -257,6 +260,7 @@ def main() -> int:
     parser.add_argument("--approval-record", action="append", type=Path, default=[])
     parser.add_argument("--change-package", action="append", type=Path, default=[])
     parser.add_argument("--historical-evidence-index", type=Path)
+    parser.add_argument("--reviewed-warning-dispositions", type=Path)
     parser.add_argument("--require-current-change", action="store_true")
     parser.add_argument(
         "--summary",
@@ -289,6 +293,7 @@ def main() -> int:
             task_id=args.task_id, task_class=args.task_class, problem_models=args.problem_model,
             require_task_acceptance=args.require_task_acceptance,
             historical_evidence_index=args.historical_evidence_index,
+            reviewed_warning_dispositions=args.reviewed_warning_dispositions,
             summary=args.summary)
     except (OSError, ValueError) as exc:
         parser.error(str(exc))

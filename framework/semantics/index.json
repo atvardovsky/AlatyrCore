@@ -35,7 +35,7 @@
       ],
       "canonical_owner_digests": {
         "alatyr:changed-fact-not-file@1": "sha256:92b8a39dfd19d50ba1f9695c473c9b1f748d0cf1f4cce16f7082f3abae1ffcef",
-        "alatyr:coherent-change-package@1": "sha256:a90929d29c62ebe1fe3de61ac3fff8c0cf3e534d12bd3addbc81125788a29800"
+        "alatyr:coherent-change-package@1": "sha256:20f8dc065a7c2eaf665e488b3d98305aff65698c3a599d79eb4d737d4f0a491c"
       },
       "content_digest": "sha256:290581ca65581c08a51b1408ae1a65efcd5ed67ce37f8b6b92b15858ace94a0e"
     },
@@ -67,7 +67,7 @@
         "alatyr:mode-does-not-grant-authority@1"
       ],
       "canonical_owner_digests": {
-        "alatyr:bounded-delegation@1": "sha256:ba87418732ef1f4033e429f918bd7f088397b7772a81abbaae2199044ae32f96",
+        "alatyr:bounded-delegation@1": "sha256:3d12f6ab8b5ca01918a11fa178becf68e06fa1541d5daa602e2a97d41daa381f",
         "alatyr:mode-does-not-grant-authority@1": "sha256:dc1b84f72ca465f735d51ee5de02d3c26fd8054688556b4f11c1663eddc239da"
       },
       "content_digest": "sha256:daee94942f232bf7d1ba8cc9920f7730a57da61d4978d30961ba58a63628274d"
@@ -117,7 +117,7 @@
         "alatyr:current-scope-authorization@1": "sha256:14222a63067769fc4ffe1f57bfa879733046488d733ec5c23f9e6b71fec442e0",
         "alatyr:canonical-owner@1": "sha256:a8c506ba16553ef9f2861d9aeb17e23a6519ce46065b8d8be5de5442f86c4340",
         "alatyr:risk-by-fact@1": "sha256:f72a84e252abedc5d1797a7034556a2713cb1a8fb3ec8b609fbb6e0e573cd1db",
-        "alatyr:protected-change@1": "sha256:5432862d1a7bfc34914162ddae212cc2ec7eed15f62897a3dce691c17501b389",
+        "alatyr:protected-change@1": "sha256:b2b317705c7be743695ac776bc812f48af5482b161b48ffb63bd0f79d068c37f",
         "alatyr:logical-integrity@1": "sha256:92b8a39dfd19d50ba1f9695c473c9b1f748d0cf1f4cce16f7082f3abae1ffcef",
         "alatyr:bounded-context-expansion@1": "sha256:3d528f5e3561124d2e36a22a77fba38c2fc7ed72995207432e387109e7bdc60b"
       },

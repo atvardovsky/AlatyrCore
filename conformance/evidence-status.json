@@ -54,8 +54,8 @@
       "windsurf"
     ]
   },
-  "current_contract_digest": "f6e266160672fe5228c0a3943f8ab41c9486809aa94bf70f0a74fd90c7b0011e",
-  "current_framework_version": "0.1.0-alpha.145",
+  "current_contract_digest": "c93935f29c978d63f1705fed0fca9609bc528888d1705c82273eb40dfa47e0ed",
+  "current_framework_version": "0.1.0-alpha.146",
   "effectiveness": {
     "broad_cost_or_quality_claim_supported": false,
     "captured_benchmarks": [

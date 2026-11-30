@@ -52,9 +52,14 @@ def _safe_file(sink: Any, label: Any, *, limit: int) -> tuple[str, bytes]:
     return label, read.value
 
 
-def _bound(sink: Any, ref: Any) -> str:
+def _bound(sink: Any, ref: Any, *, historical: bool = False) -> str:
     if not isinstance(ref, dict) or set(ref) != {"path", "sha256"}:
         raise ValueError("historical reference must bind exactly path and sha256")
+    if historical:
+        from retained_evidence import historical_artifact
+        if not isinstance(ref["sha256"], str) or re.fullmatch(r"[a-f0-9]{64}", ref["sha256"]) is None:
+            raise ValueError("historical reference must bind a full SHA-256")
+        return historical_artifact(sink.context, ref["path"], expected_sha256=ref["sha256"], purpose="historical-witness").original_path
     name, _ = _safe_file(sink, ref["path"], limit=MAX_WITNESS_BYTES)
     digest = ref["sha256"]
     if (not isinstance(digest, str) or not re.fullmatch(r"[a-f0-9]{64}", digest)
@@ -67,7 +72,7 @@ def _entry(sink: Any, entry: Any, index: str) -> tuple[str, dict[str, Any]]:
     fields = {"path", "sha256", "kind", "status", "reason", "owner", "evidence"}
     if not isinstance(entry, dict) or set(entry) != fields:
         raise ValueError("historical entry requires exact witness, kind, status, reason, owner and evidence fields")
-    name = _bound(sink, {key: entry[key] for key in ("path", "sha256")})
+    name = _bound(sink, {key: entry[key] for key in ("path", "sha256")}, historical=True)
     kind, status = entry["kind"], entry["status"]
     if not isinstance(kind, str) or kind not in STATUSES or not isinstance(status, str) or status not in STATUSES[kind]:
         raise ValueError("historical kind/status cannot imply active authority or completion")

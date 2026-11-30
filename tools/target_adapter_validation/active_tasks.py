@@ -225,7 +225,7 @@ def validate_task_closure(validator: Any, closure: dict[str, Any], task: dict[st
     if not is_resolved_string(closure["knowledge_review"]["reason"]):
         validator.error("TASK_KNOWLEDGE_DISPOSITION", "knowledge review needs a concrete reason", source)
     if delivery["implementation"] == "complete" and closure["engineering_evidence"]["state"] == "blocked":
-        validator.warn("TASK_CLOSURE_BLOCKED", "implementation is complete but evidence remains blocked; this is not completed task acceptance", source)
+        validator.warn_reviewable("TASK_CLOSURE_BLOCKED", "implementation is complete but evidence remains blocked; this is not completed task acceptance", source, eligible=validator.current_task_id != task_id)
     if delivery["evidence_finalization"] == "final":
         if delivery["implementation"] != "complete" or closure["engineering_evidence"]["state"] == "blocked":
             validator.error("TASK_CLOSURE_FINAL", "final evidence requires complete work without evidence blockers", source)
@@ -244,7 +244,7 @@ def validate_task_closure(validator: Any, closure: dict[str, Any], task: dict[st
             _validate_current_result(validator, closure, source)
             _validate_selected_architecture_review(validator, closure, source)
     elif delivery["implementation"] == "complete":
-        validator.warn("TASK_CLOSURE_PROVISIONAL", "implementation is complete but evidence is not finalized; this is not final acceptance evidence", source)
+        validator.warn_reviewable("TASK_CLOSURE_PROVISIONAL", "implementation is complete but evidence is not finalized; this is not final acceptance evidence", source, eligible=validator.current_task_id != task_id)
     if delivery["publication"] == "published":
         _validate_publication(validator, closure, source)
 
@@ -279,7 +279,7 @@ def _validate_publication_receipt(validator: Any, closure: dict[str, Any], sourc
         if validator.current_task_id == closure["task_id"]:
             validator.error("TASK_CLOSURE_PUBLICATION", "current publication observation differs from the local remote-tracking ref", source)
         else:
-            validator.warn("TASK_PUBLICATION_HISTORICAL", "recorded publication is historical; the local remote-tracking ref has moved or is unavailable", source)
+            validator.warn_reviewable("TASK_PUBLICATION_HISTORICAL", "recorded publication is historical; the local remote-tracking ref has moved or is unavailable", source, eligible=validator.current_task_id != closure["task_id"])
     matches = False
     if isinstance(result_binding, dict):
         if result_binding.get("kind") == "selected-file-snapshot":

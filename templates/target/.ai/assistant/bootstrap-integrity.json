@@ -20,9 +20,9 @@
     "target_dirty_path_count": 0,
     "target_dirty_paths_truncated": false,
     "target_dirty_paths_sha256": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
-    "framework_version": "0.1.0-alpha.145",
-    "adapter_schema_version": "119",
-    "template_version": "140"
+    "framework_version": "0.1.0-alpha.146",
+    "adapter_schema_version": "120",
+    "template_version": "141"
   },
   "derived_from": {
     "manifest": {
@@ -43,7 +43,7 @@
     },
     "semantic_codebook": {
       "path": ".ai/framework/semantics/index.json",
-      "sha256": "e6a0f6073daa47948f000f15f57c3c5ebad05989ef444af26c5530de72a88e68"
+      "sha256": "0371ecfe57a14f2e6cab0be3c40a632fa1b3b90f0c671e6ca6c33b625d84e20b"
     },
     "rule_registry": {
       "path": ".ai/framework/rule-registry.json",
@@ -55,7 +55,7 @@
     },
     "framework_context_root": {
       "path": ".ai/framework/context-index.json",
-      "sha256": "df1de0e54c4d48b6e8014ac6f9c599d95a2496d0f5894a2ce320fd9704c3229b"
+      "sha256": "89780ac59bc073affad6caa62f9b851a82db681f4cb7aca32bbe2a7c22084cc1"
     },
     "project_context_root": {
       "path": ".ai/project/context-index.json",

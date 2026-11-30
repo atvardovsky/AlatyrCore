@@ -116,8 +116,8 @@
       "owner_refs": [
         "ALATYR-ENGINEERING-EVIDENCE-001"
       ],
-      "estimated_words": 1569,
-      "content_digest": "sha256:23842bdbf8f55f0e6c5ae6d8b81cf1a10e0b583e6de23357c2c77023a555fb3f"
+      "estimated_words": 1491,
+      "content_digest": "sha256:8f84b0fe4223982bb038e6e4840ada1e1216ce1750dc4ce1c97cf4e5ce344148"
     },
     {
       "id": "framework.knowledge.project-knowledge-md",

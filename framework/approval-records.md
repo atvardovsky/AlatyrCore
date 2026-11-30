@@ -169,22 +169,16 @@ stored outside the repository.
 
 ## Hash Guidance
 
-When a deterministic hash is practical, hash the approved plan text or the
-validator's canonical Git change-set payload. The canonical payload binds one
-resolved merge base, committed changes through the observed HEAD, staged and
-unstaged layers, changed paths, and content digests for untracked files. The
-same payload must own both approval-scope paths and content identity. If
-hashing is not practical, record the exact plan version and the reason hash
-evidence is unavailable.
+When practical, deterministically hash approved plan text or the validator's
+canonical Git change-set payload: one resolved merge base, committed changes
+through observed HEAD, staged/unstaged layers, changed paths and untracked
+content digests. One payload owns approval-scope paths/content identity.
+Otherwise record exact plan version/reason hashes are unavailable.
 
-When an installed adapter uses a validator, it may verify the recorded plan
-hash against an approved plan file and the legacy-named `patch_sha256` field
-against the canonical Git change-set payload for the recorded diff base.
-New records must declare `canonical-git-change-set-v1` as the patch hash
-contract. A validator must not silently compare a legacy or unknown hash under
-the canonical contract.
-If either hash cannot be verified, final evidence should say why rather than
-claiming cryptographic approval binding.
+Installed validators may compare plan hashes with approved files and legacy-named
+`patch_sha256` with the recorded-base canonical payload. New records require
+`canonical-git-change-set-v1`; never silently compare legacy/unknown hashes under
+that contract. Unverifiable hashes require explanations, not cryptographic-binding claims.
 
 Approved plan file references used for hash verification should be
 target-relative paths. Do not point approval records at arbitrary absolute
@@ -193,10 +187,8 @@ local paths.
 Do not include secrets in approval records or hash inputs that must remain
 private.
 
-Content hashes and path-scope validation are different controls. A scope check
-does not prove content approval. A hash implementation that omits committed,
-index, worktree, or untracked layers does not prove the complete selected
-change set. Report the exact contract that was verified.
+Path-scope checks cannot prove content approval; hashes omitting committed/index/worktree/untracked
+layers cannot prove complete selected changes. Report the exact verified contract.
 
 ## Final Evidence
 
@@ -212,3 +204,27 @@ When an approval record was used, final evidence should name:
 - validation run or skipped
 - result or evidence reference
 - residual risk
+
+## Exact Historical Storage And Reviewed Notices
+
+Explicit target `.ai/assistant/retained-evidence-index.json`
+(`alatyr-retained-evidence-index`): original identity/monthly destination/SHA-256/kind/reason,
+independent hash-bound target decision; qualified readers only, no current authority.
+Active `records/YYYY-MM/` approvals require literal regular-file selection,
+all current-scope/hash/approval checks; old-name authorization aliases forbidden.
+Current-source/selected-completion snapshots stay literal. Verified monthly
+active-package storage preserves logical index identity/all validators;
+retrieval grants no action/acceptance.
+Preserve bytes/IDs/statuses/outcomes; no unfinished-work completion.
+Unknown/still-active consumers block moves; qualify every actual consumer,
+not merely resolver unit tests. Duplicate identities/coexisting originals/chains/traversal/symlinks/hardlinks/stale hashes/exceeded
+byte limits fail closed; shard digests stay physical-file digests.
+
+Explicit `--reviewed-warning-dispositions`: visible non-authorizing notices,
+only exact unchanged advisories from the closed eligible historical set.
+Bind source SHA-256/code/literal message/target owner/human decision;
+retain original severity/disposition details in full output.
+Current findings/errors/blocking warnings/archive pressure/oversized artifacts stay strict.
+Missing/stale/unobserved/duplicate/unsafe entries reject the whole review,
+restoring warnings. Full validation/archive audit mandatory;
+no missing-past-approval substitution or failed-outcome resolution.

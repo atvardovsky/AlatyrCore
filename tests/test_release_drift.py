@@ -6,6 +6,7 @@ import hashlib
 import subprocess
 import tempfile
 import unittest
+from contextlib import contextmanager
 from pathlib import Path
 from unittest.mock import patch
 
@@ -44,6 +45,11 @@ class CheckpointAuditTests(unittest.TestCase):
         self.command("config", "user.email", "fixture@example.invalid")
         (self.root / "CHANGELOG.md").write_text("# Changelog\n\n## Unreleased\n\n- None.\n\n## 3.0.0\n\n## 2.0.0\n\n## 1.0.0\n")
         self.commits = {}
+        if getattr(self, "include_contract_tree", False):
+            for name in ("framework/fixture.md", "schemas/fixture.json", "templates/target/fixture.md"):
+                contract_path = self.root / name
+                contract_path.parent.mkdir(parents=True, exist_ok=True)
+                contract_path.write_text("{}\n", encoding="utf-8")
         for number in (1, 2, 3):
             version = f"{number}.0.0"
             for path, value in (("VERSION", version), ("ADAPTER_SCHEMA_VERSION", "1"), ("TEMPLATE_VERSION", "1")):
@@ -214,6 +220,44 @@ class CheckpointAuditTests(unittest.TestCase):
                 release_checkpoint("2.0.0")
 
 
+@contextmanager
+def isolated_release_history():
+    """Use native Git/checkpoint validation without depending on checkout tags."""
+    fixture = CheckpointAuditTests()
+    try:
+        fixture.include_contract_tree = True
+        fixture.setUp()
+        # Version 4 has migration evidence but no reviewed checkpoint. Version 5
+        # is the development head; the closest reviewed checkpoint remains 3.
+        (fixture.root / "VERSION").write_text("4.0.0\n", encoding="utf-8")
+        changelog = "# Changelog\n\n## Unreleased\n\n- None.\n\n"
+        (fixture.root / "CHANGELOG.md").write_text(
+            changelog + "\n".join(f"## {n}.0.0\n" for n in (4, 3, 2, 1)), encoding="utf-8")
+        (fixture.root / "docs/releases/4.0.0-migration.md").write_text(
+            "Development migration evidence; no reviewed release checkpoint.\n", encoding="utf-8")
+        fixture.command("add", ".")
+        fixture.command("commit", "-qm", "4.0.0 development history")
+        fixture.commits["4.0.0"] = fixture.command("rev-parse", "HEAD")
+        (fixture.root / "VERSION").write_text("5.0.0\n", encoding="utf-8")
+        (fixture.root / "CHANGELOG.md").write_text(
+            changelog + "\n".join(f"## {n}.0.0\n" for n in (5, 4, 3, 2, 1)), encoding="utf-8")
+        fixture.command("tag", "v1.0.0", fixture.commits["1.0.0"])
+        # A real tag takes precedence over the same version's checkpoint, so
+        # bind its successor report to the tag's actual committed contract.
+        report = fixture.root / "docs/releases/2.0.0-migration.md"
+        report.write_text(report.read_text(encoding="utf-8")
+            .replace("release-checkpoint:1.0.0", "v1.0.0")
+            .replace(f"From contract SHA-256: `{'a' * 64}`",
+                     f"From contract SHA-256: `{drift.contract_digest_at(fixture.commits['1.0.0'])}`"), encoding="utf-8")
+        checkpoint = fixture.baselines / "2.0.0.json"
+        data = json.loads(checkpoint.read_text(encoding="utf-8"))
+        data.update(previous_baseline="v1.0.0", migration_report_sha256=hashlib.sha256(report.read_bytes()).hexdigest())
+        checkpoint.write_text(json.dumps(data), encoding="utf-8")
+        yield fixture
+    finally:
+        fixture.doCleanups()
+
+
 class CommittedReadTests(unittest.TestCase):
     def test_only_immutable_blobs_are_reused_and_only_within_one_audit(self):
         commit = "a" * 40
@@ -353,28 +397,38 @@ class ReleaseBaselineTests(unittest.TestCase):
                 )
 
     def test_prefers_nearest_available_checkpoint_over_distant_tag(self) -> None:
-        version = (ROOT / "VERSION").read_text(encoding="utf-8").strip()
+        with isolated_release_history() as fixture:
+            version = (fixture.root / "VERSION").read_text(encoding="utf-8").strip()
+            # An unrelated newer tag must not change the ordered release chain.
+            fixture.command("tag", "v9.0.0", fixture.commits["4.0.0"])
+            baseline, intervening = nearest_release_baseline(version)
+            prior_versions = prior_changelog_versions(version)
 
-        baseline, intervening = nearest_release_baseline(version)
-        prior_versions = prior_changelog_versions(version)
-
-        self.assertEqual(baseline.label, f"release-checkpoint:{baseline.version}")
-        self.assertEqual(baseline.kind, "checkpoint")
-        self.assertIn(baseline.version, prior_versions)
-        self.assertEqual(intervening, prior_versions[: prior_versions.index(baseline.version)])
+            self.assertEqual(baseline.label, f"release-checkpoint:{baseline.version}")
+            self.assertEqual(baseline.kind, "checkpoint")
+            self.assertEqual(baseline.version, "3.0.0")
+            self.assertIn(baseline.version, prior_versions)
+            self.assertEqual(intervening, prior_versions[: prior_versions.index(baseline.version)])
 
     def test_current_chain_uses_latest_checkpoint(self) -> None:
-        version = (ROOT / "VERSION").read_text(encoding="utf-8").strip()
-        baseline, _intervening = nearest_release_baseline(version)
-        # Development-only versions may lack a releasable commit. The canonical
-        # resolver must choose the nearest reviewed checkpoint, never fabricate one.
-        prior = prior_changelog_versions(version)
-        available = [(name, release_checkpoint(name)) for name in prior[:prior.index(baseline.version) + 1]]
-        previous_version, checkpoint = next((name, item) for name, item in available if item is not None)
-        self.assertEqual(baseline.label, f"release-checkpoint:{previous_version}")
-        self.assertEqual(baseline.ref, checkpoint.ref)
-        for intervening in prior[:prior.index(previous_version)]:
-            self.assertTrue((ROOT / "docs/releases" / f"{intervening}-migration.md").is_file())
+        with isolated_release_history() as fixture:
+            version = (fixture.root / "VERSION").read_text(encoding="utf-8").strip()
+            baseline, intervening_versions = nearest_release_baseline(version)
+            # The development-only prior release must not fabricate a checkpoint.
+            prior = prior_changelog_versions(version)
+            self.assertIsNone(release_checkpoint("4.0.0"))
+            available = [(name, release_checkpoint(name)) for name in prior[:prior.index(baseline.version) + 1]]
+            previous_version, checkpoint = next((name, item) for name, item in available if item is not None)
+            self.assertEqual(previous_version, "3.0.0")
+            self.assertEqual(baseline.label, f"release-checkpoint:{previous_version}")
+            self.assertEqual(baseline.ref, checkpoint.ref)
+            self.assertEqual(intervening_versions, ["4.0.0"])
+            for intervening in prior[:prior.index(previous_version)]:
+                self.assertTrue((fixture.root / "docs/releases" / f"{intervening}-migration.md").is_file())
+            report = fixture.root / "docs/releases/3.0.0-migration.md"
+            report.write_bytes(report.read_bytes() + b"corrupt\n")
+            with self.assertRaisesRegex(RuntimeError, "migration report digest differs"):
+                nearest_release_baseline(version)
 
     def test_unverified_historical_checkpoints_are_not_accepted(self) -> None:
         self.assertIsNone(release_checkpoint("0.1.0-alpha.34"))
@@ -449,16 +503,19 @@ class ReleaseBaselineTests(unittest.TestCase):
             self.assertTrue(any("missing release binding" in item for item in failures))
 
     def test_uses_nearest_real_tag_and_preserves_intervening_report_chain(self) -> None:
-        version = (ROOT / "VERSION").read_text(encoding="utf-8").strip()
+        with isolated_release_history() as fixture:
+            version = (fixture.root / "VERSION").read_text(encoding="utf-8").strip()
+            tag, intervening = nearest_tagged_baseline(version)
 
-        tag, intervening = nearest_tagged_baseline(version)
-
-        self.assertEqual(tag, "v0.1.0-alpha.3")
-        self.assertEqual(intervening[0], prior_changelog_versions(version)[0])
-        self.assertEqual(intervening[-1], "0.1.0-alpha.4")
-        self.assertEqual(
-            prior_changelog_versions(version)[: len(intervening)], intervening
-        )
+            self.assertEqual(tag, "v1.0.0")
+            self.assertEqual(intervening[0], prior_changelog_versions(version)[0])
+            self.assertEqual(intervening[-1], "2.0.0")
+            self.assertEqual(prior_changelog_versions(version)[: len(intervening)], intervening)
+            fixture.command("tag", "v3.0.0", fixture.commits["3.0.0"])
+            self.assertEqual(nearest_tagged_baseline(version), ("v3.0.0", ["4.0.0"]))
+            (fixture.root / "docs/releases/4.0.0-migration.md").unlink()
+            with self.assertRaisesRegex(RuntimeError, "without migration evidence"):
+                nearest_tagged_baseline(version)
 
     def test_all_shipped_schemas_are_release_contract_paths(self) -> None:
         schema_paths = {

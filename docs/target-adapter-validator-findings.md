@@ -10,7 +10,7 @@ Regenerate both catalog surfaces with:
 python3 tools/render_target_validator_findings.py
 ```
 
-Catalog entries: 1777
+Catalog entries: 1783
 
 ## Families
 
@@ -54,11 +54,13 @@ Catalog entries: 1777
 - `MIGRATION`: 8 codes.
 - `MODULE`: 12 codes.
 - `OPERATION`: 35 codes.
-- `PACKAGE`: 121 codes.
+- `PACKAGE`: 120 codes.
 - `PLACEHOLDERS`: 1 codes.
 - `PROFILE`: 2 codes.
 - `PROJECT`: 55 codes.
 - `REQUIRED`: 1 codes.
+- `RETAINED`: 3 codes.
+- `REVIEWED`: 4 codes.
 - `ROUTED`: 1 codes.
 - `ROUTER`: 78 codes.
 - `ROUTING`: 2 codes.
@@ -294,7 +296,7 @@ Catalog entries: 1777
 - `APPROVAL_DIFF_REF_REQUIRED`
   Level: error. Source: `tools/validate_target_adapter.py`.
 - `APPROVAL_PATCH_CHANGED`
-  Level: warning. Source: `tools/validate_target_adapter.py`.
+  Level: dynamic. Source: `tools/validate_target_adapter.py`.
 - `APPROVAL_PATCH_HASH_MATCH`
   Level: info. Source: `tools/validate_target_adapter.py`.
 - `APPROVAL_PATCH_HASH_MISMATCH`
@@ -306,13 +308,13 @@ Catalog entries: 1777
 - `APPROVAL_PATCH_HASH_UNAVAILABLE`
   Level: warning. Source: `tools/validate_target_adapter.py`.
 - `APPROVAL_PLAN_FILE_MISSING`
-  Level: warning. Source: `tools/validate_target_adapter.py`.
+  Level: dynamic. Source: `tools/validate_target_adapter.py`.
 - `APPROVAL_PLAN_FILE_OUTSIDE_TARGET`
   Level: warning. Source: `tools/validate_target_adapter.py`.
 - `APPROVAL_PLAN_HASH_MATCH`
   Level: info. Source: `tools/validate_target_adapter.py`.
 - `APPROVAL_PLAN_HASH_MISMATCH`
-  Level: warning. Source: `tools/validate_target_adapter.py`.
+  Level: dynamic. Source: `tools/validate_target_adapter.py`.
 - `APPROVAL_PLAN_HASH_NOT_VERIFIABLE`
   Level: info. Source: `tools/validate_target_adapter.py`.
 - `APPROVAL_PLAN_HASH_UNVERIFIED`
@@ -2158,9 +2160,9 @@ Catalog entries: 1777
 - `PACKAGE_INDEX_FIELD`
   Level: error. Source: `tools/target_adapter_validation/change_package_index.py`.
 - `PACKAGE_INDEX_INVALID_JSON`
-  Level: error. Source: `tools/target_adapter_validation/preflight_packages.py`.
+  Level: error. Source: `tools/target_adapter_validation/preflight_packages.py`, `tools/validate_target_adapter.py`.
 - `PACKAGE_INDEX_INVALID_SHAPE`
-  Level: error. Source: `tools/target_adapter_validation/preflight_packages.py`.
+  Level: error. Source: `tools/target_adapter_validation/preflight_packages.py`, `tools/validate_target_adapter.py`.
 - `PACKAGE_INDEX_JSON`
   Level: error. Source: `tools/target_adapter_validation/change_package_index.py`.
 - `PACKAGE_INDEX_KIND`
@@ -2209,8 +2211,6 @@ Catalog entries: 1777
   Level: dynamic, error. Source: `tools/target_adapter_validation/preflight_packages.py`, `tools/validate_target_adapter.py`.
 - `PACKAGE_INVALID_ROOT`
   Level: dynamic. Source: `tools/validate_target_adapter.py`.
-- `PACKAGE_INVALID_SHAPE`
-  Level: error. Source: `tools/target_adapter_validation/preflight_packages.py`.
 - `PACKAGE_INVARIANTS`
   Level: dynamic. Source: `tools/validate_target_adapter.py`.
 - `PACKAGE_KIND`
@@ -2264,7 +2264,7 @@ Catalog entries: 1777
 - `PACKAGE_SNAPSHOT_HASH`
   Level: dynamic. Source: `tools/validate_target_adapter.py`.
 - `PACKAGE_SNAPSHOT_HISTORICAL`
-  Level: warning. Source: `tools/validate_target_adapter.py`.
+  Level: dynamic. Source: `tools/validate_target_adapter.py`.
 - `PACKAGE_SNAPSHOT_HISTORICAL_BOUND`
   Level: info. Source: `tools/validate_target_adapter.py`.
 - `PACKAGE_SNAPSHOT_PATH`
@@ -2394,6 +2394,20 @@ Catalog entries: 1777
 - `PROJECT_ORIENTATION_INCOMPLETE`
   Level: error. Source: `tools/target_adapter_validation/project_support_documentation.py`.
 - `REQUIRED_FILE_MISSING`
+  Level: error. Source: `tools/validate_target_adapter.py`.
+- `RETAINED_EVIDENCE_CURRENT_AUTHORITY`
+  Level: error. Source: `tools/validate_target_adapter.py`.
+- `RETAINED_EVIDENCE_INVALID`
+  Level: error. Source: `tools/target_adapter_validation/preflight_packages.py`, `tools/validate_target_adapter.py`.
+- `RETAINED_PACKAGE_INDEX_BINDING`
+  Level: error. Source: `tools/validate_target_adapter.py`.
+- `REVIEWED_WARNING_CURRENT_CONFLICT`
+  Level: error. Source: `tools/target_adapter_validation/reviewed_warning_dispositions.py`.
+- `REVIEWED_WARNING_DISPOSITIONS_INVALID`
+  Level: error. Source: `tools/validate_target_adapter.py`.
+- `REVIEWED_WARNING_DISPOSITIONS_PARTIAL`
+  Level: info. Source: `tools/validate_target_adapter.py`.
+- `REVIEWED_WARNING_DISPOSITIONS_STALE`
   Level: error. Source: `tools/validate_target_adapter.py`.
 - `ROUTED_PATH_MISSING`
   Level: warning. Source: `tools/validate_target_adapter.py`.
@@ -2912,7 +2926,7 @@ Catalog entries: 1777
 - `TASK_CAPTURE_RECORD_INVALID_SHAPE`
   Level: error. Source: `tools/target_adapter_validation/active_tasks.py`.
 - `TASK_CLOSURE_BLOCKED`
-  Level: warning. Source: `tools/target_adapter_validation/active_tasks.py`.
+  Level: dynamic. Source: `tools/target_adapter_validation/active_tasks.py`.
 - `TASK_CLOSURE_FINAL`
   Level: error. Source: `tools/target_adapter_validation/active_tasks.py`.
 - `TASK_CLOSURE_IDENTITY`
@@ -2920,7 +2934,7 @@ Catalog entries: 1777
 - `TASK_CLOSURE_NOT_FINAL`
   Level: error. Source: `tools/target_adapter_validation/active_tasks.py`.
 - `TASK_CLOSURE_PROVISIONAL`
-  Level: warning. Source: `tools/target_adapter_validation/active_tasks.py`.
+  Level: dynamic. Source: `tools/target_adapter_validation/active_tasks.py`.
 - `TASK_CLOSURE_PUBLICATION`
   Level: error. Source: `tools/target_adapter_validation/active_tasks.py`.
 - `TASK_CLOSURE_REGISTRATION_METADATA`
@@ -3016,7 +3030,7 @@ Catalog entries: 1777
 - `TASK_PUBLICATION_EVIDENCE_LIMIT`
   Level: info. Source: `tools/target_adapter_validation/active_tasks.py`.
 - `TASK_PUBLICATION_HISTORICAL`
-  Level: warning. Source: `tools/target_adapter_validation/active_tasks.py`.
+  Level: dynamic. Source: `tools/target_adapter_validation/active_tasks.py`.
 - `TDD_CANONICAL_POLICY_INVALID_JSON`
   Level: error. Source: `tools/target_adapter_validation/testing_execution.py`.
 - `TDD_CANONICAL_POLICY_INVALID_SHAPE`

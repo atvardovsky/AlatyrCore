@@ -803,6 +803,8 @@ class Finding:
 
     def render(self) -> str:
         prefix = f"{self.level.upper()} {self.code}"
+        if self.details and "reviewed_disposition" in self.details:
+            prefix += " [reviewed notice; original warning; authority: none]"
         if self.path:
             return f"{prefix} {self.path}: {self.message}"
         return f"{prefix}: {self.message}"
@@ -870,6 +872,7 @@ class AdapterValidatorConfig:
     required_checker_coverage: dict[str, str] | None = None
     source_sha256: str | None = None
     historical_local_path_bindings: Any = ()
+    reviewed_warning_dispositions: str | None = None
 
     def local_path_patterns(self) -> list[str]:
         return self.allow_local_path_patterns or []
@@ -1003,6 +1006,7 @@ class Validator:
         require_task_acceptance: bool = False,
         framework_source_role: str = "installed",
         historical_evidence_index: Path | None = None,
+        reviewed_warning_dispositions: Path | None = None,
     ) -> None:
         self.target = target.resolve()
         self.context = TargetRepositoryView(self.target)
@@ -1015,6 +1019,7 @@ class Validator:
         self.framework_source_role = framework_source_role
         # Explicit selection never grants a historical witness current authority.
         self.historical_evidence_index = historical_evidence_index
+        self.reviewed_warning_dispositions = reviewed_warning_dispositions
         self.diff_ref = diff_ref
         self.current_task_id = current_task_id
         self.current_task_class = current_task_class
@@ -1092,6 +1097,11 @@ class Validator:
         self._module_profile_cache: dict[str, list[ModuleProfileState]] | None = None
         self._scan_text_files_cache: tuple[Path, ...] | None = None
         self.enabled_module_ids: set[str] = set()
+        if self.reviewed_warning_dispositions is None and config.reviewed_warning_dispositions is not None:
+            if self.validation_scope == "full" and self.approval_archive_mode == "full":
+                self.reviewed_warning_dispositions = Path(config.reviewed_warning_dispositions)
+            else:
+                self.info("REVIEWED_WARNING_DISPOSITIONS_PARTIAL", "configured historical review was not applied to partial validation; original findings remain strict", config.reviewed_warning_dispositions)
 
     def error(
         self, code: str, message: str, path: str | None = None,
@@ -1101,6 +1111,84 @@ class Validator:
 
     def warn(self, code: str, message: str, path: str | None = None) -> None:
         self.add_finding("warning", code, message, path)
+
+    def _reviewed_dispositions(self):
+        if not hasattr(self, "_disposition_review"):
+            self._disposition_review = None
+            if self.reviewed_warning_dispositions is not None:
+                from target_adapter_validation.reviewed_warning_dispositions import ReviewedDispositions
+                try:
+                    self._disposition_review = ReviewedDispositions(self, self.reviewed_warning_dispositions)
+                except (OSError, UnicodeError, ValueError, TypeError, RecursionError, AttributeError) as exc:
+                    self.error("REVIEWED_WARNING_DISPOSITIONS_INVALID", str(exc), str(self.reviewed_warning_dispositions))
+        return self._disposition_review
+
+    def warn_reviewable(self, code: str, message: str, path: str, *, eligible: bool) -> None:
+        review = self._reviewed_dispositions()
+        disposition = review.disposition(code, message, path, eligible=eligible) if review else None
+        if disposition is None:
+            self.warn(code, message, path)
+        else:
+            # Keep original code/message/identity, including the original severity.
+            self.findings.append(Finding("info", code, message, path, {"reviewed_disposition": disposition}))
+
+    def finish_reviewed_dispositions(self) -> None:
+        review = self._reviewed_dispositions()
+        if review is None:
+            return
+        try:
+            review.finish()
+        except ValueError as exc:
+            # A partial or stale review cannot leave even an earlier finding downgraded.
+            self.findings = [replace(item, level="warning", details=None)
+                             if item.details and "reviewed_disposition" in item.details else item
+                             for item in self.findings]
+            self.error("REVIEWED_WARNING_DISPOSITIONS_STALE", str(exc), review.name)
+
+    def engineering_review_is_historical(self, source: str) -> bool:
+        """Use canonical selected-task bindings, never status or age alone."""
+        if self.current_task_id is None:
+            return True
+        from retained_evidence import bound_file, read_regular, strict_json
+        try:
+            index = strict_json(read_regular(self.context, ".ai/assistant/active-tasks.json"))
+            tasks = index.get("tasks")
+            if not isinstance(tasks, list) or len(tasks) > 1024:
+                return False
+            rows = [row for row in tasks if isinstance(row, dict) and row.get("task_id") == self.current_task_id]
+            if len(rows) != 1 or not isinstance(rows[0].get("operation_id"), str):
+                return False
+            task = rows[0]
+            record = strict_json(read_regular(self.context, source))
+            evidence_id = record.get("evidence_id")
+            if not isinstance(evidence_id, str) or not evidence_id:
+                return False
+            if record.get("task_id") == self.current_task_id or record.get("operation_id") == task["operation_id"]:
+                return False
+            selected = [task]
+            for field in ("problem_model", "completion_evidence"):
+                ref = task.get(field)
+                if field == "problem_model" and not isinstance(ref, dict):
+                    return False
+                if ref is not None:
+                    value = strict_json(bound_file(self.context, ref))
+                    if not isinstance(value, dict):
+                        return False
+                    selected.append(value)
+            pending = list(selected); visited = 0
+            while pending:
+                item = pending.pop(); visited += 1
+                if visited > 10000:
+                    return False
+                if isinstance(item, dict):
+                    pending.extend(item.values())
+                elif isinstance(item, list):
+                    pending.extend(item)
+                elif isinstance(item, str) and item in {source, evidence_id}:
+                    return False
+            return True
+        except (OSError, ValueError, UnicodeError, TypeError, AttributeError, RecursionError):
+            return False
 
     def info(self, code: str, message: str, path: str | None = None) -> None:
         self.add_finding("info", code, message, path)
@@ -1205,6 +1293,7 @@ class Validator:
                     "cost_class": phase.cost_class,
                 }
             )
+        self.finish_reviewed_dispositions()
         return self.findings
 
     def finalize_inputs(self) -> None:
@@ -4719,6 +4808,17 @@ class Validator:
         """Share exact current diff enforcement without historical archive discovery."""
         if approval_records is None:
             approval_records = self.resolve_approval_records()
+        from retained_evidence import load_retention_bindings
+        try:
+            retained = load_retention_bindings(self.context)
+            identities = set(retained.artifacts) | {item.storage_path for item in retained.artifacts.values() if "/archive/" in item.storage_path} if retained else set()
+            for record in approval_records:
+                if self.rel(record).casefold() in {name.casefold() for name in identities}:
+                    self.error("RETAINED_EVIDENCE_CURRENT_AUTHORITY", "retained historical identities cannot authorize a current change", self.rel(record))
+            approval_records = [record for record in approval_records if self.rel(record).casefold() not in {name.casefold() for name in identities}]
+        except (OSError, ValueError, UnicodeError, TypeError) as exc:
+            self.error("RETAINED_EVIDENCE_INVALID", str(exc), ".ai/assistant/retained-evidence-index.json")
+            approval_records = []
         if approval_records:
             self.check_approval_record_shape(approval_records)
             self.check_approval_hash_evidence(approval_records)
@@ -4854,7 +4954,7 @@ class Validator:
 
     def discover_approval_archive_records(self) -> list[Path]:
         directory = self.target_path(".ai/assistant/approvals")
-        return sorted(
+        records = set(
             path
             for pattern in ("*.md", "*.json")
             for path in directory.rglob(pattern)
@@ -4866,10 +4966,21 @@ class Validator:
                 "archive-index.json",
             }
         )
+        from retained_evidence import load_retention_bindings
+        try:
+            retained = load_retention_bindings(self.context)
+            if retained is not None:
+                for item in retained.artifacts.values():
+                    if item.original_path.startswith(".ai/assistant/approvals/"):
+                        records.discard(self.target / item.storage_path)
+                        records.add(self.target / item.original_path)
+        except (OSError, ValueError, UnicodeError, TypeError, RecursionError) as exc:
+            self.error("RETAINED_EVIDENCE_INVALID", str(exc), ".ai/assistant/retained-evidence-index.json")
+        return sorted(records)
 
     def check_approval_archive_pressure(self, records: list[Path]) -> None:
         root = self.target_path(".ai/assistant/approvals")
-        direct_records = [record for record in records if record.parent == root]
+        direct_records = [record for record in records if record.parent == root and self.context.is_target_file(record)]
         direct_bytes = 0
         for record in direct_records:
             content = self.context.read_bytes_result(record)
@@ -4925,6 +5036,8 @@ class Validator:
         archive_findings = self.findings[start:]
         grouped: dict[tuple[str, str], list[Finding]] = {}
         for finding in archive_findings:
+            if finding.details and "reviewed_disposition" in finding.details:
+                continue  # Full audit output retains every reviewed member's exact identity.
             if finding.level not in {"warning", "info"}:
                 continue
             grouped.setdefault((finding.level, finding.code), []).append(finding)
@@ -4954,7 +5067,19 @@ class Validator:
         ] + replacements
         self.approval_archive_summary["findings_grouped"] = grouped_count
 
-    def _approval_record_json(self, record: Path) -> ValidationRead[Any]:
+    def historical_record_text(self, record: Path, *, purpose: str = "historical-witness") -> str:
+        from retained_evidence import historical_artifact
+        return historical_artifact(self.context, self.rel(record), purpose=purpose).content.decode("utf-8")
+
+    def _approval_record_json(self, record: Path, *, historical: bool = False) -> ValidationRead[Any]:
+        if historical and not self.context.is_target_file(record):
+            from dataclasses import replace
+            try:
+                from retained_evidence import historical_artifact
+                artifact = historical_artifact(self.context, self.rel(record), purpose="historical-witness")
+                return self.context.read_json_result(self.target / artifact.storage_path)
+            except (OSError, ValueError, UnicodeError, TypeError) as exc:
+                return replace(self.context.read_json_result(record), value=None, error=str(exc))
         result = self.context.read_json_result(record)
         if result.status.state is TargetFileState.OUTSIDE_TARGET:
             self.read_text(record)
@@ -5035,7 +5160,7 @@ class Validator:
                     relpath,
                 )
             if record.suffix.lower() == ".json":
-                result = self._approval_record_json(record)
+                result = self._approval_record_json(record, historical=historical)
                 if result.error is not None:
                     (self.error if retained else finding)(
                         "APPROVAL_RECORD_INVALID_JSON",
@@ -5145,7 +5270,7 @@ class Validator:
                         )
                 continue
 
-            text = self.read_text(record)
+            text = self.historical_record_text(record) if historical else self.read_text(record)
             for required in [
                 "Approval ID:",
                 "Operation ID:",
@@ -5195,7 +5320,14 @@ class Validator:
         compare_current_patch: bool = True,
     ) -> None:
         for record in approval_records:
-            text = self.read_text(record)
+            if compare_current_patch:
+                text = self.read_text(record)
+            else:
+                try:
+                    text = self.historical_record_text(record)
+                except (OSError, ValueError, UnicodeError, TypeError) as exc:
+                    self.error("RETAINED_EVIDENCE_INVALID", str(exc), self.rel(record))
+                    continue
             relpath = self.rel(record)
             if record.suffix.lower() == ".json":
                 try:
@@ -5240,10 +5372,11 @@ class Validator:
 
             if patch_changed:
                 if patch_changed.startswith("yes"):
-                    self.warn(
+                    self.warn_reviewable(
                         "APPROVAL_PATCH_CHANGED",
                         "approval record says the patch changed after approval",
                         relpath,
+                        eligible=not compare_current_patch,
                     )
             if within_scope:
                 if within_scope.startswith("no"):
@@ -5269,16 +5402,18 @@ class Validator:
                 else:
                     plan_path = self.target_path(plan_file)
                     if not self.is_target_file(plan_path):
-                        self.warn(
+                        self.warn_reviewable(
                             "APPROVAL_PLAN_FILE_MISSING",
                             f"approved plan file is missing: {plan_file}",
                             relpath,
+                            eligible=not compare_current_patch,
                         )
                     elif self.context.content_digest(plan_path) != plan_hash:
-                        self.warn(
+                        self.warn_reviewable(
                             "APPROVAL_PLAN_HASH_MISMATCH",
                             f"approved plan file hash does not match Plan hash: {plan_file}",
                             relpath,
+                            eligible=not compare_current_patch,
                         )
                     else:
                         self.info(
@@ -5436,6 +5571,13 @@ class Validator:
                     current_snapshot_valid = False
                     continue
                 selected_file = self.target_path(str(selected_path))
+                if historical_binding and not self.is_target_file(selected_file):
+                    try:
+                        from retained_evidence import historical_artifact
+                        artifact = historical_artifact(self.context, str(selected_path), purpose="historical-witness")
+                        selected_file = self.target / artifact.storage_path
+                    except (OSError, ValueError, UnicodeError, TypeError):
+                        pass
                 if not self.is_target_file(selected_file):
                     finding = self.warn if historical_binding else self.error
                     finding(
@@ -5464,12 +5606,12 @@ class Validator:
             recorded_digest = binding.get("snapshot_sha256")
             digest_matches = current_snapshot_valid and concrete(recorded_digest) and recorded_digest.casefold() == digest.hexdigest()
             if current_snapshot_valid and not digest_matches:
-                finding = self.warn if historical_binding else self.error
-                finding(
-                    f"{code_prefix}_SNAPSHOT_HISTORICAL" if historical_binding else f"{code_prefix}_SNAPSHOT_HASH",
-                    "historical selected-file snapshot no longer matches current files" if historical_binding else "selected-file snapshot SHA-256 does not match current files",
-                    record_relpath,
-                )
+                if historical_binding:
+                    self.warn_reviewable(f"{code_prefix}_SNAPSHOT_HISTORICAL",
+                        "historical selected-file snapshot no longer matches current files", record_relpath,
+                        eligible=code_prefix == "ENGINEERING_EVIDENCE" and not verify_current and self.engineering_review_is_historical(record_relpath))
+                else:
+                    self.error(f"{code_prefix}_SNAPSHOT_HASH", "selected-file snapshot SHA-256 does not match current files", record_relpath)
             if historical_binding and not digest_matches and concrete(recorded_digest) and not snapshot_limited:
                 head = self.git.head_revision()
                 head_digest = self.git.snapshot_sha256(head or "", [str(path) for path in paths], byte_limits=snapshot_byte_limits)
@@ -5579,12 +5721,40 @@ class Validator:
 
     def check_change_package_index(self) -> None:
         self._package_index_checker().check_change_package_index()
+        from retained_evidence import load_retention_bindings, strict_json
+        try:
+            retained = load_retention_bindings(self.context)
+            packages = [item for item in retained.artifacts.values() if item.original_path.startswith(".ai/assistant/change-packages/")] if retained else []
+            if packages:
+                index = self.load_json_object(self.target_path(".ai/assistant/change-packages/index.json"), "PACKAGE_INDEX")
+                entries = self.indexed_change_package_entries(index) if index is not None else []
+                for item in packages:
+                    record = strict_json(item.content)
+                    matched = [entry for entry in entries if entry.get("record") == item.original_path]
+                    complete = record.get("status") == "complete" if isinstance(record, dict) else False
+                    location = "/archive/" if complete else "/records/"
+                    if (not isinstance(record, dict) or record.get("record_kind") != "alatyr-change-package"
+                            or len(matched) != 1 or matched[0].get("package_id") != record.get("package_id")
+                            or matched[0].get("status") != record.get("status") or location not in item.storage_path):
+                        self.error("RETAINED_PACKAGE_INDEX_BINDING", "every retained package must keep its exact ID, logical index identity, status and storage role", item.original_path)
+        except (OSError, ValueError, UnicodeError, TypeError, AttributeError) as exc:
+            self.error("RETAINED_EVIDENCE_INVALID", str(exc), ".ai/assistant/retained-evidence-index.json")
 
     def resolve_change_packages(
         self, candidates: list[Path] | None = None
     ) -> list[Path]:
         resolved: list[Path] = []
+        from retained_evidence import load_retention_bindings
+        try:
+            retained = load_retention_bindings(self.context)
+            retained_identities = {name for item in retained.artifacts.values() if "/archive/" in item.storage_path for name in (item.original_path, item.storage_path)} if retained else set()
+        except (OSError, ValueError, UnicodeError, TypeError) as exc:
+            self.error("RETAINED_EVIDENCE_INVALID", str(exc), ".ai/assistant/retained-evidence-index.json")
+            return []
         for package in candidates if candidates is not None else self.change_packages:
+            if package in self.change_packages and self.rel(package).casefold() in {name.casefold() for name in retained_identities}:
+                self.error("RETAINED_EVIDENCE_CURRENT_AUTHORITY", "a retained package identity cannot qualify a selected current change", self.rel(package))
+                continue
             try:
                 package.relative_to(self.target)
             except ValueError:
@@ -5595,6 +5765,13 @@ class Validator:
                 )
                 continue
             if not self.is_target_file(package):
+                if package not in self.change_packages or retained and self.rel(package) in retained.artifacts and "/records/" in retained.artifacts[self.rel(package)].storage_path:
+                    try:
+                        self.historical_record_text(package, purpose="historical-package")
+                        resolved.append(package)
+                        continue
+                    except (OSError, ValueError, UnicodeError, TypeError):
+                        pass
                 self.change_package_finding(
                     "PACKAGE_MISSING",
                     "selected change package does not exist",
@@ -5603,6 +5780,14 @@ class Validator:
                 continue
             resolved.append(package)
         return resolved
+
+    def historical_json(self, record: Path, *, purpose: str = "historical-package"):
+        if self.context.is_target_file(record):
+            return self.context.read_json(record)
+        try:
+            return json.loads(self.historical_record_text(record, purpose=purpose)), None
+        except (OSError, ValueError, UnicodeError, TypeError) as exc:
+            return None, str(exc)
 
     def package_string(
         self,
@@ -5658,8 +5843,13 @@ class Validator:
         return result
 
     def package_snapshot_digest(
-        self, paths: list[str], source: str, *, historical: bool = False
+        self, paths: list[str], source: str, *, historical: bool = False,
+        allow_retained_read: bool | None = None,
     ) -> str | None:
+        # Storage recovery and finding severity are separate decisions. Explicit
+        # package inspection supplies ownership eligibility; legacy callers keep
+        # their existing historical-read behavior.
+        retained_read = historical if allow_retained_read is None else allow_retained_read
         digest = hashlib.sha256()
         for relpath in sorted(set(paths)):
             if not is_target_relative_path(relpath):
@@ -5671,6 +5861,15 @@ class Validator:
                 return None
             path = self.target_path(relpath)
             if not self.is_target_file(path):
+                if retained_read:
+                    try:
+                        from retained_evidence import historical_artifact
+                        artifact = historical_artifact(self.context, relpath, purpose="historical-package")
+                        digest.update(relpath.encode("utf-8")); digest.update(b"\0")
+                        digest.update(artifact.content); digest.update(b"\0")
+                        continue
+                    except (OSError, ValueError, UnicodeError, TypeError):
+                        pass
                 finding = self.warn if historical else self.change_package_finding
                 finding(
                     "PACKAGE_SNAPSHOT_HISTORICAL" if historical else "PACKAGE_SNAPSHOT_FILE",
@@ -5868,9 +6067,7 @@ class Validator:
                     source,
                 )
                 continue
-            if not isinstance(predecessor_record, str) or not self.is_target_file(
-                predecessor_record
-            ):
+            if not isinstance(predecessor_record, str) or not is_target_relative_path(predecessor_record):
                 self.error(
                     "PACKAGE_INCIDENT_PREDECESSOR_RECORD",
                     f"predecessor record is unavailable: {predecessor_record!r}",
@@ -5878,10 +6075,16 @@ class Validator:
                 )
                 continue
             predecessor_path = self.target_path(predecessor_record)
+            try:
+                from retained_evidence import historical_artifact
+                predecessor_artifact = historical_artifact(self.context, predecessor_record, expected_sha256=predecessor_sha, purpose="predecessor-verification")
+                predecessor_digest = predecessor_artifact.sha256
+            except (OSError, ValueError, UnicodeError, TypeError):
+                predecessor_digest = None
             if (
                 not isinstance(predecessor_sha, str)
                 or not re.fullmatch(r"[a-f0-9]{64}", predecessor_sha)
-                or self.context.content_digest(predecessor_path) != predecessor_sha
+                or predecessor_digest != predecessor_sha
             ):
                 self.error(
                     "PACKAGE_INCIDENT_PREDECESSOR_DIGEST",
@@ -5889,7 +6092,7 @@ class Validator:
                     source,
                 )
                 continue
-            predecessor, predecessor_error = self.context.read_json(predecessor_path)
+            predecessor, predecessor_error = self.historical_json(predecessor_path)
             predecessor_incident = (
                 predecessor.get("incident_continuity")
                 if predecessor_error is None and isinstance(predecessor, dict)
@@ -6104,10 +6307,20 @@ class Validator:
                 self.info("PACKAGE_SNAPSHOT_HISTORICAL_BOUND", "original selected bytes verified at the exact source commit; no current freshness, task completion or original-case acceptance is implied", source)
         else:
             historical = status in {"validated", "complete"}
-            computed = self.package_snapshot_digest(paths, source, historical=historical)
+            try:
+                raw_index = self.context.read_bytes_result(self.target_path(".ai/assistant/active-tasks.json"), max_bytes=512 * 1024).value if self.current_task_id else None
+            except (OSError, ValueError):
+                raw_index = None
+            allow_retained_read = (data.get("evidence_classification") == "historical-record"
+                and package not in self.change_packages
+                and historical_snapshot_task_is_distinct(raw_index, self.current_task_id, data))
+            computed = self.package_snapshot_digest(paths, source, historical=historical,
+                                                    allow_retained_read=allow_retained_read)
             if computed and recorded != computed:
                 if historical:
-                    self.warn("PACKAGE_SNAPSHOT_HISTORICAL", "historical selected-file snapshot no longer matches current files", source)
+                    raw_index = self.context.read_bytes_result(self.target_path(".ai/assistant/active-tasks.json"), max_bytes=512 * 1024).value if self.current_task_id else None
+                    self.warn_reviewable("PACKAGE_SNAPSHOT_HISTORICAL", "historical selected-file snapshot no longer matches current files", source,
+                        eligible=package not in self.change_packages and historical_snapshot_task_is_distinct(raw_index, self.current_task_id, data))
                 else:
                     self.change_package_finding("PACKAGE_SNAPSHOT_HASH", "selected-file snapshot SHA-256 does not match current files", source)
         if claim not in {"limited", "unsupported"}:
@@ -6206,7 +6419,7 @@ class Validator:
                     "strictly selected change package is not present in the compact index",
                     source,
                 )
-            data, package_error = self.context.read_json(package)
+            data, package_error = self.historical_json(package)
             if package_error is not None:
                 self.change_package_finding(
                     "PACKAGE_INVALID_JSON",
@@ -6377,7 +6590,7 @@ class Validator:
                     )
                     continue
                 approval_path = self.target_path(relpath)
-                approval, approval_error = self.context.read_json(approval_path)
+                approval, approval_error = self.historical_json(approval_path, purpose="historical-witness")
                 if approval_error is not None:
                     self.change_package_finding(
                         "PACKAGE_APPROVAL_RECORD",
@@ -7121,6 +7334,13 @@ def load_validator_config(
         return config, findings
 
     config.historical_local_path_bindings = data.get("historical_local_path_bindings", ())
+    configured_review = data.get("reviewed_warning_dispositions")
+    if configured_review is not None:
+        from retained_evidence import exact_path
+        try:
+            config.reviewed_warning_dispositions = exact_path(configured_review)
+        except ValueError as exc:
+            findings.append(Finding("error", "REVIEWED_WARNING_DISPOSITIONS_CONFIG", str(exc), str(path)))
     config.allow_local_path_patterns = string_list_config(
         data, "allow_local_path_patterns", path, findings
     )
@@ -7914,6 +8134,8 @@ def main() -> int:
         "--historical-evidence-index", type=Path,
         help="Explicit reviewed digest-bound historical classifications; never current approval or completion authority.",
     )
+    parser.add_argument("--reviewed-warning-dispositions", type=Path,
+        help="Explicit exact reviewed historical notices; original gaps remain visible and current findings remain strict.")
     parser.add_argument(
         "--continuity-packet",
         type=Path,
@@ -8061,6 +8283,7 @@ def main() -> int:
         framework_source=args.framework_source,
         framework_source_role=args.framework_source_role,
         historical_evidence_index=args.historical_evidence_index,
+        reviewed_warning_dispositions=args.reviewed_warning_dispositions,
         diff_ref=args.diff_ref,
         approval_records=args.approval_record,
         enforce_approval_scope=enforce_approval_scope,

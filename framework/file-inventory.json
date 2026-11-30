@@ -1,5 +1,5 @@
 {
-  "adapter_schema_version": 119,
+  "adapter_schema_version": 120,
   "files": [
     {
       "path": "framework/README.md",
@@ -38,7 +38,7 @@
       "rule_ids": [
         "ALATYR-APPROVAL-001"
       ],
-      "sha256": "5432862d1a7bfc34914162ddae212cc2ec7eed15f62897a3dce691c17501b389"
+      "sha256": "b2b317705c7be743695ac776bc812f48af5482b161b48ffb63bd0f79d068c37f"
     },
     {
       "path": "framework/architecture-knowledge.md",
@@ -74,17 +74,17 @@
     {
       "path": "framework/catalog/change/context-index.json",
       "rule_ids": [],
-      "sha256": "2fb41a768884cf91a10e61ee5ac135fdd2e665055dad6b8a6d462575fcf46412"
+      "sha256": "e06e2d1d36970f80e3237424a00caf4054913fed21e6fa8104c8b6fb7c522410"
     },
     {
       "path": "framework/catalog/collaboration/context-index.json",
       "rule_ids": [],
-      "sha256": "96ebcbe41664ba60cbf19b4cb74b811742bfb2d5deec7fb7c6b6dee853b25835"
+      "sha256": "77e2a83daf9f9f85f8f2d1e61dd7086d8a08f339e5d77e6a20eb96d6fe078f41"
     },
     {
       "path": "framework/catalog/core/context-index.json",
       "rule_ids": [],
-      "sha256": "3df8564706ba5cc758254f983dc624b35daeb2f0949c97b6b737083b73eb1752"
+      "sha256": "4802934c4b243c5b3e362915a03738038626bab9040dc1a1e91e9b24a7fa5c6b"
     },
     {
       "path": "framework/catalog/infrastructure/context-index.json",
@@ -94,7 +94,7 @@
     {
       "path": "framework/catalog/knowledge/context-index.json",
       "rule_ids": [],
-      "sha256": "ef39d2fd761a0e566c87d1bb3fccb9a54f45aac72860bac405bd9281fe20e300"
+      "sha256": "6bab7b85d9fd2731c5d2cee211a7cca12be5fd0432b84f2ff8c36cbfbf355b63"
     },
     {
       "path": "framework/catalog/lifecycle/context-index.json",
@@ -111,7 +111,7 @@
       "rule_ids": [
         "ALATYR-PACKAGE-001"
       ],
-      "sha256": "a90929d29c62ebe1fe3de61ac3fff8c0cf3e534d12bd3addbc81125788a29800"
+      "sha256": "20f8dc065a7c2eaf665e488b3d98305aff65698c3a599d79eb4d737d4f0a491c"
     },
     {
       "path": "framework/change-risk-model.md",
@@ -140,7 +140,7 @@
     {
       "path": "framework/context-index.json",
       "rule_ids": [],
-      "sha256": "df1de0e54c4d48b6e8014ac6f9c599d95a2496d0f5894a2ce320fd9704c3229b"
+      "sha256": "89780ac59bc073affad6caa62f9b851a82db681f4cb7aca32bbe2a7c22084cc1"
     },
     {
       "path": "framework/context-profiles.md",
@@ -190,7 +190,7 @@
       "rule_ids": [
         "ALATYR-ENGINEERING-EVIDENCE-001"
       ],
-      "sha256": "23842bdbf8f55f0e6c5ae6d8b81cf1a10e0b583e6de23357c2c77023a555fb3f"
+      "sha256": "8f84b0fe4223982bb038e6e4840ada1e1216ce1750dc4ce1c97cf4e5ce344148"
     },
     {
       "path": "framework/extensions.md",
@@ -352,7 +352,7 @@
     {
       "path": "framework/semantics/index.json",
       "rule_ids": [],
-      "sha256": "e6a0f6073daa47948f000f15f57c3c5ebad05989ef444af26c5530de72a88e68"
+      "sha256": "0371ecfe57a14f2e6cab0be3c40a632fa1b3b90f0c671e6ca6c33b625d84e20b"
     },
     {
       "path": "framework/semantics/infrastructure.json",
@@ -393,7 +393,7 @@
       "rule_ids": [
         "ALATYR-DELEGATION-001"
       ],
-      "sha256": "ba87418732ef1f4033e429f918bd7f088397b7772a81abbaae2199044ae32f96"
+      "sha256": "3d12f6ab8b5ca01918a11fa178becf68e06fa1541d5daa602e2a97d41daa381f"
     },
     {
       "path": "framework/support-information.md",
@@ -412,7 +412,7 @@
       "rule_ids": [
         "ALATYR-DECOMPOSITION-001"
       ],
-      "sha256": "2c15ad27b22de7a03a90d5380f263383d039d8820e88042cfa8668ec12e108b2"
+      "sha256": "48b60676961c8ca5b0379cd6fb0fa9497029729c3f76bbe1df2369f94cdc307f"
     },
     {
       "path": "framework/task-state-delivery.md",
@@ -456,8 +456,8 @@
       "sha256": "dc1b84f72ca465f735d51ee5de02d3c26fd8054688556b4f11c1663eddc239da"
     }
   ],
-  "framework_version": "0.1.0-alpha.145",
+  "framework_version": "0.1.0-alpha.146",
   "inventory_kind": "alatyr-framework-files",
   "schema_version": 1,
-  "template_version": 140
+  "template_version": 141
 }

@@ -27,6 +27,23 @@
   artifacts. Linux active-file detection is best-effort; other platforms use an
   explicit shared-memory root.
 
+## 0.1.0-alpha.146 - 2026-11-30
+
+- Record a local development checkpoint at framework 0.1.0-alpha.146,
+  adapter schema 120 and target template 141. These versioned companions are
+  not a published tag, completed source acceptance or an installed-target update.
+- Add optional retained-evidence and reviewed-warning-disposition schema
+  contracts. Exact artifact hashes and literal historical classifications retain
+  prior evidence without granting current authority; explicit reviewed notices
+  remain distinct from suppressions and unresolved findings.
+- Reconcile framework approval, change-package, engineering-evidence,
+  delegation and task-decomposition owners with the retained-evidence reader
+  and reviewed-notice producers. No rule IDs were added, removed or changed.
+- Refresh generated target provenance after owner integration. Targets adopting
+  these optional contracts must review exact evidence bindings and current
+  selection, preserve historical outcomes, and run their own strict validation.
+  Existing target installations are unchanged by this source checkpoint.
+
 ## 0.1.0-alpha.145 - 2026-11-27
 
 - Advance the framework to 0.1.0-alpha.145 and the target template to 140

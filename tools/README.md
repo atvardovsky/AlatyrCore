@@ -1,38 +1,44 @@
 # Alatyr Core Tools
 
+## Explicit Historical Maintenance
+
+`validate-target`/`verify-upgrade`/`finalize-support` accept
+`--reviewed-warning-dispositions <target-relative-index.json>` for full/full only.
+Exact config `reviewed_warning_dispositions`: partial checks preserve behavior,
+disclose nonapplication; CLI rejects partial modes.
+Mandatory reporting/retention/move boundaries: [canonical owner](../framework/approval-records.md#exact-historical-storage-and-reviewed-notices);
+[review schema](../schemas/reviewed-warning-dispositions.schema.json).
+
 ## Optional Code And Knowledge Evidence
 
-For a narrow code question, host search and a direct read are sufficient when
-applicable project constraints allow it. No Alatyr command is required per
-question. Optional bounded source selection is available as:
+Project constraints permitting, narrow code questions need only host search/direct
+reads, not Alatyr commands. Optional bounded selection:
 
 ```sh
 python3 tools/alatyr.py project-lookup --target /path/to/target-repo --question "What does this function do?" --source src/app/service.py --start-line 10 --end-line 30
 python3 tools/alatyr.py project-lookup --target /path/to/target-repo --question "Why is this boundary required?" --purpose project-intent --fact-type "architecture decision"
 ```
 
-Paths, fact types and lines above are illustrative. `observed-code` reads only
-explicit sources. `project-intent` and `change-impact` select one exact registry
-fact and exact canonical owner files, then require existing owner/impact review.
-Directory/glob owners require explicit bounded selection; decision-owner names
-are not source paths. Deferred mapping, accepted authority and unknown freshness
-remain independent. Findings never silently repair an adapter.
+Examples are illustrative. `observed-code`: explicit sources only.
+`project-intent`/`change-impact`: one exact registry fact/canonical owner files,
+existing owner/impact review required. Directory/glob owners need explicit bounded
+selection; decision-owner names are not paths. Deferred mapping/accepted
+authority/unknown freshness stay independent; no silent adapter repairs.
 
-`--architecture-item ID` optionally checks one derived architecture item's
-existing source-review bindings; a current digest is not semantic approval.
-`--navigation-report PATH` accepts captured, normalized evidence from an already
-available host tool. It installs/launches no LSP, plugin, command or service.
-The report uses this shape; bind `query` to the exact lookup question:
+Optional `--architecture-item ID` checks one derived item's existing source-review
+bindings; current digests are not semantic approval. `--navigation-report PATH`
+accepts normalized captured evidence from available host tools, installing/launching
+no LSP/plugin/command/service. Report shape; `query` must match the exact question:
 
 ```json
 {"schema_version":1,"report_kind":"code-navigation-evidence","query":"Who references this symbol?","backend":"actual-host-tool","match_kind":"symbol-reference","coverage":"selected-files","source_bindings":[{"path":"src/app/service.py","sha256":"<actual lowercase SHA-256>"}],"matches":[{"path":"src/app/service.py","line":12}],"limitations":[]}
 ```
 
-Use `text-match` for textual candidates. Symbol references remain tool-reported,
-not independently resolved. Matches require current hashes and real locations
-inside explicitly selected sources. No matches do not prove absent callers.
-Other providers may normalize their existing native results to this same
-passive boundary; unsupported tools fall back to ordinary source reads.
+Textual candidates use `text-match`; symbol references stay tool-reported,
+not independently resolved. Matches require current hashes/real locations within
+explicit sources; no matches cannot prove absent callers. Other providers may
+normalize existing native results to this passive boundary; unsupported tools
+fall back to ordinary reads.
 
 The installed delegate exposes the same canonical implementation:
 

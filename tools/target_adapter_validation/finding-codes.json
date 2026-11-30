@@ -45,6 +45,7 @@
     "tools/target_adapter_validation/project_support_documentation.py",
     "tools/target_adapter_validation/project_vocabulary.py",
     "tools/target_adapter_validation/repair_review.py",
+    "tools/target_adapter_validation/reviewed_warning_dispositions.py",
     "tools/target_adapter_validation/router_costs.py",
     "tools/target_adapter_validation/runtime_observation.py",
     "tools/target_adapter_validation/session_continuity.py",
@@ -224,7 +225,7 @@
     },
     {
       "id": "PACKAGE",
-      "code_count": 121
+      "code_count": 120
     },
     {
       "id": "PLACEHOLDERS",
@@ -241,6 +242,14 @@
     {
       "id": "REQUIRED",
       "code_count": 1
+    },
+    {
+      "id": "RETAINED",
+      "code_count": 3
+    },
+    {
+      "id": "REVIEWED",
+      "code_count": 4
     },
     {
       "id": "ROUTED",
@@ -1282,7 +1291,7 @@
     {
       "code": "APPROVAL_PATCH_CHANGED",
       "levels": [
-        "warning"
+        "dynamic"
       ],
       "sources": [
         "tools/validate_target_adapter.py"
@@ -1336,7 +1345,7 @@
     {
       "code": "APPROVAL_PLAN_FILE_MISSING",
       "levels": [
-        "warning"
+        "dynamic"
       ],
       "sources": [
         "tools/validate_target_adapter.py"
@@ -1363,7 +1372,7 @@
     {
       "code": "APPROVAL_PLAN_HASH_MISMATCH",
       "levels": [
-        "warning"
+        "dynamic"
       ],
       "sources": [
         "tools/validate_target_adapter.py"
@@ -9699,7 +9708,8 @@
         "error"
       ],
       "sources": [
-        "tools/target_adapter_validation/preflight_packages.py"
+        "tools/target_adapter_validation/preflight_packages.py",
+        "tools/validate_target_adapter.py"
       ]
     },
     {
@@ -9708,7 +9718,8 @@
         "error"
       ],
       "sources": [
-        "tools/target_adapter_validation/preflight_packages.py"
+        "tools/target_adapter_validation/preflight_packages.py",
+        "tools/validate_target_adapter.py"
       ]
     },
     {
@@ -9931,15 +9942,6 @@
       ],
       "sources": [
         "tools/validate_target_adapter.py"
-      ]
-    },
-    {
-      "code": "PACKAGE_INVALID_SHAPE",
-      "levels": [
-        "error"
-      ],
-      "sources": [
-        "tools/target_adapter_validation/preflight_packages.py"
       ]
     },
     {
@@ -10179,7 +10181,7 @@
     {
       "code": "PACKAGE_SNAPSHOT_HISTORICAL",
       "levels": [
-        "warning"
+        "dynamic"
       ],
       "sources": [
         "tools/validate_target_adapter.py"
@@ -10765,6 +10767,70 @@
     },
     {
       "code": "REQUIRED_FILE_MISSING",
+      "levels": [
+        "error"
+      ],
+      "sources": [
+        "tools/validate_target_adapter.py"
+      ]
+    },
+    {
+      "code": "RETAINED_EVIDENCE_CURRENT_AUTHORITY",
+      "levels": [
+        "error"
+      ],
+      "sources": [
+        "tools/validate_target_adapter.py"
+      ]
+    },
+    {
+      "code": "RETAINED_EVIDENCE_INVALID",
+      "levels": [
+        "error"
+      ],
+      "sources": [
+        "tools/target_adapter_validation/preflight_packages.py",
+        "tools/validate_target_adapter.py"
+      ]
+    },
+    {
+      "code": "RETAINED_PACKAGE_INDEX_BINDING",
+      "levels": [
+        "error"
+      ],
+      "sources": [
+        "tools/validate_target_adapter.py"
+      ]
+    },
+    {
+      "code": "REVIEWED_WARNING_CURRENT_CONFLICT",
+      "levels": [
+        "error"
+      ],
+      "sources": [
+        "tools/target_adapter_validation/reviewed_warning_dispositions.py"
+      ]
+    },
+    {
+      "code": "REVIEWED_WARNING_DISPOSITIONS_INVALID",
+      "levels": [
+        "error"
+      ],
+      "sources": [
+        "tools/validate_target_adapter.py"
+      ]
+    },
+    {
+      "code": "REVIEWED_WARNING_DISPOSITIONS_PARTIAL",
+      "levels": [
+        "info"
+      ],
+      "sources": [
+        "tools/validate_target_adapter.py"
+      ]
+    },
+    {
+      "code": "REVIEWED_WARNING_DISPOSITIONS_STALE",
       "levels": [
         "error"
       ],
@@ -13117,7 +13183,7 @@
     {
       "code": "TASK_CLOSURE_BLOCKED",
       "levels": [
-        "warning"
+        "dynamic"
       ],
       "sources": [
         "tools/target_adapter_validation/active_tasks.py"
@@ -13153,7 +13219,7 @@
     {
       "code": "TASK_CLOSURE_PROVISIONAL",
       "levels": [
-        "warning"
+        "dynamic"
       ],
       "sources": [
         "tools/target_adapter_validation/active_tasks.py"
@@ -13585,7 +13651,7 @@
     {
       "code": "TASK_PUBLICATION_HISTORICAL",
       "levels": [
-        "warning"
+        "dynamic"
       ],
       "sources": [
         "tools/target_adapter_validation/active_tasks.py"

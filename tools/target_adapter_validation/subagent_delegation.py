@@ -1175,11 +1175,13 @@ def _validate_required_bindings(
         and capability.get("write_isolation") == "shared-workspace"
         and writable_role_ids.intersection(bound_roles)
     ):
-        self.warn(
-            "DELEGATION_SHARED_WRITE_ISOLATION",
-            f"assistant surface {surface_id} can parallelize writable roles only with packet-level disjoint-write enforcement",
-            relpath,
-        )
+        code = "DELEGATION_SHARED_WRITE_ISOLATION"
+        message = f"assistant surface {surface_id} can parallelize writable roles only with packet-level disjoint-write enforcement"
+        reviewable = getattr(self, "warn_reviewable", None) or getattr(self.findings, "warn_reviewable", None)
+        if reviewable:
+            reviewable(code, message, relpath, eligible=True)
+        else:
+            self.warn("DELEGATION_SHARED_WRITE_ISOLATION", message, relpath)
 
 
 def _validate_overlay(self: Any) -> None:

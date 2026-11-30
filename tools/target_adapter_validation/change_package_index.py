@@ -101,7 +101,7 @@ class ChangePackageIndexValidator:
                 continue
             if changed_paths is not None and record in changed_paths:
                 matched_records.add(record)
-            if not is_target_relative_path(record) or not self.is_target_file(record):
+            if not is_target_relative_path(record):
                 self.error(
                     "PACKAGE_INDEX_RECORD_PATH",
                     f"records[{index}].record does not resolve inside target: {record}",
@@ -116,7 +116,15 @@ class ChangePackageIndexValidator:
             )
             if not validate_projection:
                 continue
-            package, package_error = self.context.read_json(self.target_path(record))
+            if self.is_target_file(record):
+                package, package_error = self.context.read_json(self.target_path(record))
+            else:
+                from retained_evidence import historical_artifact, strict_json
+                try:
+                    package = strict_json(historical_artifact(self.context, record, purpose="historical-package").content)
+                    package_error = None
+                except (OSError, ValueError, UnicodeError, TypeError) as exc:
+                    package, package_error = None, str(exc)
             if package_error is not None:
                 self.error(
                     "PACKAGE_INDEX_RECORD_LOAD",

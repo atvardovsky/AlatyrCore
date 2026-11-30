@@ -17,21 +17,18 @@ alatyr_doc:
 ---
 # Durable Engineering Evidence
 
-Registered task closure records capture as captured, skipped, or blocked.
-Captured IDs resolve exactly once to task-bound, validated final engineering
-records and their declared storage, sharing the operation and closure result.
-Material skips map each changed fact ID and fact type to its registered target
-owner and preserve applicable conclusions there; unknown materiality cannot justify
-a skip. Blocked capture names the next safe action and cannot establish final
-acceptance. Reports, tests, and commit messages alone are not registered
-canonical preservation. Keep legacy absence explicit; never fabricate a
-historical capture record or change historical source evidence to satisfy a
-new contract.
+Registered task closure records mark capture captured/skipped/blocked. Captured
+IDs resolve exactly once to validated final task-bound records/declared storage,
+sharing operation/closure result. Material skips map every changed fact ID/type
+to its registered target owner, preserving applicable conclusions there;
+unknown materiality cannot justify skipping. Blocked capture names the next
+safe action, never final acceptance. Reports/tests/commit messages alone are
+not canonical preservation. Keep legacy absence explicit; never fabricate
+historical captures or change historical evidence for new contracts.
 
-Preserve compact, project-owned conclusions for developers and assistants,
-not transcripts or replacements for business, architecture, data, code, test or
-policy owners. Load [task-state delivery](task-state-delivery.md) for
-current-versus-historical disposition conflicts.
+Preserve compact project-owned developer/assistant conclusions, not transcripts
+or replacements for business/architecture/data/code/test/policy owners. Load
+[task-state delivery](task-state-delivery.md) for current-versus-historical disposition conflicts.
 
 ## Capture Decision
 
@@ -127,25 +124,21 @@ Use `unverified` honestly and report the resulting limitation. A later commit,
 review, or snapshot may finalize the record without rewriting its engineering
 conclusions.
 
-Version-2 bindings distinguish `provisional` from `final` and retain every
-replaced binding in `prior_bindings`. A final commit or pull-request binding
-uses immutable object IDs and an ancestor-ordered base/result range. A tree
-binding resolves the result as a Git tree object. Equal base and result commits
-cannot support a claim that implementation surfaces changed.
+Version-2: distinguish `provisional`/`final`; preserve every replaced binding in
+`prior_bindings`. Final commit/pull-request bindings require immutable object IDs,
+ancestor-ordered base/result ranges. Tree results must resolve as Git trees;
+equal base/result commits cannot prove changed implementation surfaces.
 
-A finalized selected-file snapshot describes the files at capture time, not a
-permanent assertion about the current worktree. Later edits or deletion make
-the snapshot not currently reproducible and should produce a warning, not
-retroactively corrupt the historical record. If the recorded digest matches a
-Git commit, the assistant may suggest a stronger commit binding, but rebinding
-is explicit and appends the replaced binding to lineage.
+Final selected-file snapshots describe capture-time files. Later edits/deletion
+warrant current-reproducibility warnings, not retroactive historical corruption.
+A digest matching a Git commit permits suggesting stronger commit binding;
+explicit rebinding must append the replaced binding to lineage.
 
 ## Publication Boundary
 
-Evidence storage is target-owned. A target may keep records in its normal
-repository, an internal support branch, an ignored local store, or an approved
-external system. The compact index must state the selected policy and whether
-records may enter external contribution patches.
+Target-owned evidence storage may use normal repositories, internal support
+branches, ignored local stores or approved external systems. The compact index
+must state storage policy/external-contribution eligibility.
 
 For a clean upstream contribution, keep Alatyr support records outside the
 upstream patch unless the upstream project accepts them. The record must still
@@ -221,3 +214,7 @@ Reject or repair evidence that:
   silently replaces repository-binding lineage
 - treats later worktree drift as proof that finalized historical evidence was
   corrupt when it was captured
+
+`approval-records.md` permits visible non-authorizing reviewed notices for
+unchanged unselected historical snapshot mismatches, without manufacturing
+snapshots, refreshing facts, passing proofs or relaxing current/selected acceptance.

@@ -354,13 +354,16 @@ def aggregate_source_sha256(source_bindings: list[dict[str, Any]]) -> str:
 
 def verified_entry(target: Path, entry: dict[str, Any]) -> dict[str, Any] | None:
     record_path = safe_target_path(target, entry.get("record"))
-    if record_path is None:
-        return None
     try:
-        record = load_object(record_path)
+        if record_path is not None and record_path.is_file():
+            record = load_object(record_path)
+        else:
+            from retained_evidence import historical_artifact, strict_json
+            from target_adapter_validation.context import TargetRepositoryView
+            record = strict_json(historical_artifact(TargetRepositoryView(target), entry["record"], purpose="historical-package").content)
     except (OSError, UnicodeError, json.JSONDecodeError, ValueError):
         return None
-    return record if not package_index_projection_mismatches(entry, record) else None
+    return record if isinstance(record, dict) and not package_index_projection_mismatches(entry, record) else None
 
 
 def promoted_candidate_ids(

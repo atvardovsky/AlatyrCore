@@ -347,4 +347,19 @@ Reject or revise a package that:
   unresolved
 - claims a complete public case from a selected-file snapshot
 - claims deterministic validation proved logical or architectural correctness
+
+Historical package storage may use the exact retained-evidence contract in
+`approval-records.md`. Keep logical record identity, full inline scope facts,
+predecessor hashes, original status and index projections unchanged. Qualify
+index traversal, rendering, predecessor and approval consumers before moving
+completed inactive records to `archive/YYYY-MM/`. Unfinished records may use
+`records/YYYY-MM/` only while their original logical identities remain in the
+compact index, with unchanged statuses, scopes and dependency bindings. They
+are neither inert completed history nor newly accepted work. Selected current
+package metadata may read those exact verified record bytes; current approval
+and source/completion proofs keep their independent strict checks. Completed
+archive aliases cannot qualify selected current work; storage relocation does not
+establish completion or authorize current changes.
+An exact reviewed historical snapshot notice retains the original gap and
+cannot qualify a selected package or current task.
 - copies canonical project facts or raw private discussion into evidence
