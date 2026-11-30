@@ -768,6 +768,9 @@ def run_check(check: dict[str, Any], baseline: str | None) -> RunnerResult:
     artifact_root = check.get("_run_artifact_root")
     if isinstance(artifact_root, str) and artifact_root:
         environment["ALATYR_CONFORMANCE_ARTIFACT_ROOT"] = artifact_root
+        if check["id"] == "source-unit-tests":
+            from source_test_timing import TIMING_DIRECTORY, TIMING_ROOT_ENV
+            environment[TIMING_ROOT_ENV] = str(Path(artifact_root) / TIMING_DIRECTORY)
     if check.get("_run_artifact_required") is True:
         environment["ALATYR_CONFORMANCE_ARTIFACT_REQUIRED"] = "1"
     process = subprocess.Popen(
@@ -2121,7 +2124,7 @@ def main() -> int:
         execution_started = time.monotonic()
         artifact_root = Path(tempfile.mkdtemp(prefix="alatyr-check-artifacts-"))
         try:
-            from source_test_timing import collect, report_hints
+            from source_test_timing import TIMING_DIRECTORY, collect, report_hints
             timing_warnings = []
             try:
                 unit_hints = report_hints(timing_report, ROOT)
@@ -2144,7 +2147,7 @@ def main() -> int:
                 duration_estimates=duration_estimates,
             )
             try:
-                telemetry.setdefault("_summary", {})["unit_test_durations"] = collect(artifact_root, ROOT)
+                telemetry.setdefault("_summary", {})["unit_test_durations"] = collect(artifact_root / TIMING_DIRECTORY, ROOT)
             except Exception as exc:  # Preserve check verdicts after telemetry failure.
                 timing_warnings.append(str(exc))
             telemetry.setdefault("_summary", {})["unit_timing_warnings"] = timing_warnings

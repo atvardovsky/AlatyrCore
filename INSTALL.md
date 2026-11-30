@@ -17,6 +17,8 @@ revision, resolved composition, cumulative output and evidence IDs, canonical
 digests, and validation evidence still match. Inspect the target repository
 before selecting optional modules or creating files.
 
+For reentry, apply the router's `session_reentry` contract.
+
 Use `framework/file-inventory.json` to identify and hash unchanged framework
 files. Copying an unchanged file does not require loading its prose. Read only
 the canonical owners and target templates selected by the installation scope,

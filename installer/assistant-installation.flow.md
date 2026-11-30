@@ -43,19 +43,15 @@ required output and evidence ID through the completed stage with canonical
 SHA-256 values. Any source input, target revision, composition, output, or
 evidence mismatch denies reuse. A checkpoint never supplies authorization,
 approval, or semantic evidence. Both discovery and scope selection require
-`installer/discovery-contract.json`; that contract owns the discovery
-categories and support-profile selection matrix. Inspect target metadata and
-record category-based evidence before selecting a support profile or loading
-later stage-specific sources.
+`installer/discovery-contract.json`. Apply the router's `retained_source_reuse`
+rule at the stage boundary. Inspect and classify target evidence before
+selecting a support profile or loading later stage sources.
 
-After compaction, restart, resume, fork, handoff, client/model change, context
-reset, or uncertainty about retained context, use the router's
-`session_reentry` contract. Reload the installer router and current stage
-checkpoint, compare current target revision and worktree evidence, identify
-the next incomplete output, and reapply current-scope authorization from the
-newest request. Remain inspect-only on mismatch. Load only changed stage
-inputs or owners; do not reload the complete installation corpus solely
-because the session boundary occurred.
+On a `session_reentry` trigger, resolve the router using `retained_source_reuse`.
+Read the checkpoint, verify target revision and worktree, find the next
+incomplete output, and recheck newest-request authorization and approval
+scope. On mismatch stay inspect-only. Load changed inputs or owners, not
+the full corpus.
 
 For a new installation or upgrade, compare
 `framework/file-inventory.json`, file hashes, and rule registries first. Read

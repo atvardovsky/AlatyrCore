@@ -17,6 +17,7 @@ def main() -> int:
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--write", action="store_true")
     mode.add_argument("--check", action="store_true")
+    mode.add_argument("--check-exact", action="store_true", help=argparse.SUPPRESS)
     mode.add_argument("--stdout", action="store_true")
     parser.add_argument(
         "--migration-staging",
@@ -33,7 +34,7 @@ def main() -> int:
         return 2
 
     output = target / PACKET_PATH
-    if args.write:
+    if args.write or args.check_exact:
         try:
             assert_write_compatible(
                 target,
@@ -43,6 +44,7 @@ def main() -> int:
         except (OSError, ValueError) as exc:
             print(f"FAIL: {exc}", file=sys.stderr)
             return 2
+    if args.write:
         output.parent.mkdir(parents=True, exist_ok=True)
         output.write_bytes(expected.encode("utf-8"))
         print(f"Wrote agent entry packet: {output}")
@@ -53,7 +55,9 @@ def main() -> int:
         except OSError as exc:
             print(f"FAIL: cannot read {output}: {exc}", file=sys.stderr)
             return 1
-        if not generated_json_equivalent(expected, actual.decode("utf-8")):
+        matches = actual == expected.encode("utf-8") if args.check_exact else generated_json_equivalent(
+            expected, actual.decode("utf-8"))
+        if not matches:
             print(f"FAIL: agent entry packet is stale: {output}", file=sys.stderr)
             return 1
         print(f"OK: agent entry packet matches canonical sources: {output}")

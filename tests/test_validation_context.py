@@ -405,6 +405,31 @@ class HistoricalLocalPathBindingTests(unittest.TestCase):
 
 
 class ValidationContextTests(unittest.TestCase):
+    def test_retained_budget_counts_successful_distinct_keys_and_rechecks_bytes(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory).resolve()
+            (root / "part").mkdir()
+            first = root / "one"
+            first.write_bytes(b"123")
+            second = root / "two"
+            second.write_bytes(b"4567")
+            view = TargetRepositoryView(root)
+            self.assertIsNone(view.read_bytes_result(first, aggregate_max_bytes=2).value)
+            self.assertEqual(view.retained_byte_count(), 0)
+            self.assertEqual(view.read_bytes_result(first, aggregate_max_bytes=3).value, b"123")
+            self.assertEqual(view.read_bytes_result(first, aggregate_max_bytes=4).value, b"123")
+            self.assertEqual(view.retained_byte_count(), 3)
+            alias = root / "part" / ".." / "one"
+            self.assertEqual(view.read_bytes_result(alias, aggregate_max_bytes=6).value, b"123")
+            self.assertEqual(view.retained_byte_count(), 6)
+            self.assertIsNone(view.read_bytes_result(second, aggregate_max_bytes=9).value)
+            self.assertEqual(view.retained_byte_count(), 6)
+            self.assertEqual(view.read_bytes_result(second, aggregate_max_bytes=10).value, b"4567")
+            self.assertEqual(view.retained_byte_count(), 10)
+            self.assertFalse(view.finalize())
+            second.write_bytes(b"7654")
+            self.assertTrue(any(row.content_changed for row in view.finalize()))
+
     def test_validator_phase_plan_is_closed_and_stably_ordered(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             validator = Validator(

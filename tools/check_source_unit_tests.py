@@ -26,7 +26,7 @@ from pathlib import Path, PureWindowsPath
 
 from parallel_execution import CommandResult, child_capacity, run_commands
 from local_python_import_graph import LocalPythonImportGraph
-from source_test_timing import timed_suite, observation, positive_seconds
+from source_test_timing import TIMING_ROOT_ENV, timed_suite, observation, positive_seconds
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -318,7 +318,8 @@ def execution_shards(
 
 
 def run_shards(
-    paths: list[Path], capacity: int, *, hints: dict[str, float], verbose: bool
+    paths: list[Path], capacity: int, *, hints: dict[str, float], verbose: bool,
+    timing_root: Path | None = None,
 ) -> int:
     if not paths:
         print("FAIL: no files selected for sharded execution", file=sys.stderr)
@@ -332,6 +333,7 @@ def run_shards(
     commands = [
         (item_id, [sys.executable, str(Path(__file__).resolve()),
                    *(["--verbose"] if verbose else []),
+                   *(["--timing-output", str(timing_root / f"unit-timing-{item_id}.json")] if timing_root else []),
                    *[argument for path in shard
                      for argument in ("--test-file", path.relative_to(ROOT).as_posix())]])
         for item_id, shard in by_id.items()
@@ -382,11 +384,15 @@ def run_shards(
 def main() -> int:
     sys.dont_write_bytecode = True
     os.environ["PYTHONDONTWRITEBYTECODE"] = "1"
+    # Only the scheduled runner receives this binding, not the processes under test.
+    timing_root_value = os.environ.pop(TIMING_ROOT_ENV, "")
+    timing_root = Path(timing_root_value) if Path(timing_root_value).is_absolute() else None
     parser = argparse.ArgumentParser(description=__doc__)
     selection = parser.add_mutually_exclusive_group()
     selection.add_argument(
         "--test-file", action="append", default=[], help=argparse.SUPPRESS
     )
+    parser.add_argument("--timing-output", type=Path, help=argparse.SUPPRESS)
     selection.add_argument(
         "--test-module", nargs="+", action="extend", default=[],
         help="Exact tests.test_* modules to run with the bounded shard executor.",
@@ -411,6 +417,8 @@ def main() -> int:
         parser.error(str(exc))
     if len(args.test_file) != len({(ROOT / p).resolve() for p in args.test_file}):
         parser.error("duplicate --test-file arguments")
+    if args.timing_output is not None and (not args.test_file or not args.timing_output.is_absolute()):
+        parser.error("--timing-output requires an absolute path and scheduled --test-file arguments")
     args.verbose = args.verbose or os.environ.get("ALATYR_CHECK_VERBOSE") == "1"
     profile = os.environ.get("ALATYR_SOURCE_CHECK_PROFILE")
     changed_paths = _environment_changed_paths()
@@ -439,8 +447,9 @@ def main() -> int:
                     f"WARN: cannot read duration hints ({exc}); using file sizes",
                     file=sys.stderr,
                 )
+        options = {"timing_root": timing_root} if timing_root is not None else {}
         return run_shards(all_paths, capacity, hints=load_duration_hints(hint_payload),
-                          verbose=args.verbose)
+                          verbose=args.verbose, **options)
     durations: dict[str, float] = {}
     timing_warnings: list[str] = []
     suite = timed_suite(load_suite(selected_paths), durations, ROOT, warnings=timing_warnings)
@@ -462,18 +471,13 @@ def main() -> int:
             print(stream.getvalue(), end="", file=sys.stderr)
     for warning in timing_warnings:
         print(f"WARN: {warning}", file=sys.stderr)
-    if result.wasSuccessful() and not timing_warnings and os.environ.get("ALATYR_CONFORMANCE_ARTIFACT_ROOT"):
-        import hashlib
-        artifact_root = Path(os.environ["ALATYR_CONFORMANCE_ARTIFACT_ROOT"])
-        if artifact_root.is_absolute():
-            key = hashlib.sha256("\0".join(str(p) for p in all_paths).encode()).hexdigest()
-            try:
-                artifact_root.mkdir(parents=True, exist_ok=True)
-                (artifact_root / f"unit-timing-{key}.json").write_text(
-                    json.dumps(observation(ROOT, durations)), encoding="utf-8"
-                )
-            except (OSError, ValueError) as exc:
-                print(f"WARN: timing observations unavailable: {exc}", file=sys.stderr)
+    timing_output = args.timing_output or (timing_root / "unit-timing-direct.json" if timing_root else None)
+    if result.wasSuccessful() and not timing_warnings and timing_output is not None:
+        try:
+            timing_output.parent.mkdir(parents=True, exist_ok=True)
+            timing_output.write_text(json.dumps(observation(ROOT, durations)), encoding="utf-8")
+        except (OSError, ValueError) as exc:
+            print(f"WARN: timing observations unavailable: {exc}", file=sys.stderr)
     return 0 if result.wasSuccessful() else 1
 
 

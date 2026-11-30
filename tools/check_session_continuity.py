@@ -157,6 +157,8 @@ def main() -> int:
             not isinstance(reentry, dict)
             or reentry.get("canonical_rule") != "ALATYR-CONTINUITY-001"
             or reentry.get("full_corpus_reload") is not False
+            or not isinstance(reentry.get("retained_source_reuse"), str)
+            or "SHA-256" not in reentry["retained_source_reuse"]
             or "newest-request action authorization" not in reentry.get("verify", [])
         ):
             failures.append("installer session reentry contract is incomplete")

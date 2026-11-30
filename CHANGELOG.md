@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Isolate source-unit scheduling observations from nested test subprocesses.
+  Avoid redundant exact-match projection renders, count retained validator
+  bytes without rescanning buffers, and route worker and resumed installer
+  context without dropping freshness or authorization checks.
+
 - Add opt-in validation lanes for expensive registered checks. Share attempt
   history across worktrees, check exact discovery before setup, preserve
   case and cleanup outcomes separately, and reuse verified build artifacts

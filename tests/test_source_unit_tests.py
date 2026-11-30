@@ -37,6 +37,30 @@ def _flatten_suite(suite: unittest.TestSuite):
 
 
 class SourceUnitTestSelectionTests(unittest.TestCase):
+    def test_only_scheduled_shards_publish_unit_timings(self):
+        from source_test_timing import TIMING_ROOT_ENV, collect
+        with tempfile.TemporaryDirectory() as directory:
+            conformance_root = Path(directory).resolve()
+            timing_root = conformance_root / "source-unit-timing"
+            environment = dict(os.environ, ALATYR_CONFORMANCE_ARTIFACT_ROOT=str(conformance_root),
+                               ALATYR_CHILD_CAPACITY="2")
+            environment.pop(TIMING_ROOT_ENV, None)
+            command = [sys.executable, "-B", str(ROOT / "tools/check_source_unit_tests.py"),
+                       "--test-module", "tests.test_yaml_support", "tests.test_parallel_execution"]
+            for expected_destination in (True, False):
+                with self.subTest(scheduled=expected_destination):
+                    env = dict(environment, **({TIMING_ROOT_ENV: str(timing_root)} if expected_destination else {}))
+                    result = subprocess.run(command, env=env, capture_output=True, text=True, timeout=30)
+                    self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                    self.assertFalse(list(conformance_root.glob("unit-timing-*.json")))
+                    records = {path.name: path.read_bytes() for path in timing_root.glob("unit-timing-*.json")}
+                    if expected_destination:
+                        scheduled = records
+                        self.assertEqual(set(scheduled), {"unit-timing-shard-1.json", "unit-timing-shard-2.json"})
+                    self.assertEqual(records, scheduled)
+                    self.assertEqual(set(collect(timing_root, ROOT)["files"]),
+                                     {"tests/test_yaml_support.py", "tests/test_parallel_execution.py"})
+
     def test_full_fallback_never_constructs_import_graph(self):
         cases = [
             ["tools/check_all.py", "tools/local_python_import_graph.py"],

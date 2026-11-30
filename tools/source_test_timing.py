@@ -13,6 +13,10 @@ from pathlib import Path
 from typing import Any
 
 
+TIMING_DIRECTORY = "source-unit-timing"
+TIMING_ROOT_ENV = "ALATYR_SOURCE_UNIT_TIMING_ROOT"
+
+
 def identity(root: Path) -> dict[str, str]:
     return {"runtime": platform.python_implementation() + ":" + platform.python_version(),
             "platform": sys.platform,

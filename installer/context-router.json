@@ -19,8 +19,8 @@
     "id": "alatyr-installer-stage-checkpoint-v3",
     "digest_format": "sha256 followed by 64 lowercase hexadecimal characters",
     "coverage": "exactly every required output and evidence ID through the completed stage",
-    "reuse_rule": "recompute and compare the complete checkpoint identity; any mismatch denies reuse",
-    "authority": "optimization only; a checkpoint never grants authorization approval or semantic authority"
+    "reuse_rule": "recompute complete checkpoint identity; deny reuse on mismatch",
+    "authority": "no authorization, approval, or semantic authority"
   },
   "session_reentry": {
     "canonical_rule": "ALATYR-CONTINUITY-001",
@@ -30,6 +30,7 @@
       "current stage checkpoint when one exists",
       "current target revision and worktree evidence"
     ],
+    "retained_source_reuse": "Reuse available text only on current SHA-256 match; otherwise reload.",
     "verify": [
       "checkpoint identity and completed-stage evidence",
       "current stage and next incomplete output",
@@ -37,7 +38,7 @@
       "newest-request action authorization",
       "approval scope when applicable"
     ],
-    "fallback": "inspect-only reconstruction; reload only changed stage inputs or owners",
+    "fallback": "inspect-only; reload changed inputs or owners",
     "full_corpus_reload": false
   },
   "contracts": {

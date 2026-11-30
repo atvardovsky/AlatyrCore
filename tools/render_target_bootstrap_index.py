@@ -22,6 +22,7 @@ def main() -> int:
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--write", action="store_true")
     mode.add_argument("--check", action="store_true")
+    mode.add_argument("--check-exact", action="store_true", help=argparse.SUPPRESS)
     mode.add_argument("--stdout", action="store_true")
     parser.add_argument(
         "--migration-staging",
@@ -41,7 +42,7 @@ def main() -> int:
 
     output = target / BOOTSTRAP_PATH
     integrity_output = target / BOOTSTRAP_INTEGRITY_PATH
-    if args.write:
+    if args.write or args.check_exact:
         try:
             assert_write_compatible(
                 target,
@@ -51,6 +52,7 @@ def main() -> int:
         except (OSError, ValueError) as exc:
             print(f"FAIL: {exc}", file=sys.stderr)
             return 2
+    if args.write:
         output.parent.mkdir(parents=True, exist_ok=True)
         output.write_bytes(expected.encode("utf-8"))
         integrity_output.write_bytes(expected_integrity.encode("utf-8"))
@@ -62,15 +64,21 @@ def main() -> int:
         except OSError as exc:
             print(f"FAIL: cannot read {output}: {exc}", file=sys.stderr)
             return 1
-        if not generated_json_equivalent(expected, actual.decode("utf-8")):
+        matches = actual == expected.encode("utf-8") if args.check_exact else generated_json_equivalent(
+            expected, actual.decode("utf-8"))
+        if not matches:
             print(f"FAIL: bootstrap index is stale: {output}", file=sys.stderr)
             return 1
         try:
-            actual_integrity = integrity_output.read_text(encoding="utf-8")
+            actual_integrity = integrity_output.read_bytes()
         except OSError as exc:
             print(f"FAIL: cannot read {integrity_output}: {exc}", file=sys.stderr)
             return 1
-        if not generated_json_equivalent(expected_integrity, actual_integrity):
+        matches_integrity = (
+            actual_integrity == expected_integrity.encode("utf-8") if args.check_exact
+            else generated_json_equivalent(expected_integrity, actual_integrity.decode("utf-8"))
+        )
+        if not matches_integrity:
             print(f"FAIL: bootstrap integrity is stale: {integrity_output}", file=sys.stderr)
             return 1
         print(f"OK: bootstrap index matches canonical sources: {output}")

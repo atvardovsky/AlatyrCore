@@ -17,6 +17,17 @@ from source_worker_contract import load_source_worker_policy, make_builtin_packe
 
 
 class WorkerContextTests(unittest.TestCase):
+    def test_source_tooling_builtin_fits_with_real_host_bootstrap(self):
+        packet = make_builtin_packet(self.policy, "source-tooling")
+        record, _ = prepare(packet, self.policy, root=ROOT,
+            prompt=b"Audit the selected source check and report actionable findings.",
+            bootstrap={"AGENTS.md": (ROOT / "AGENTS.md").read_bytes(),
+                       "source-worker": source_worker_bootstrap(packet, self.policy)},
+            expansions=[], other_contexts=[])
+        self.assertLess(record["initial_context_words"], packet["max_initial_words"])
+        self.assertIn("tools/source-context/profiles/source-tooling.json", record["source_inputs"])
+        self.assertNotIn("tools/tool_commands.json", record["source_inputs"])
+
     def admission(self, **changes):
         from tests.test_execution_admission import projection, task
         (self.root / "plan.md").write_text("accepted inspect-only work plan")

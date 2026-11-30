@@ -396,15 +396,15 @@
       ],
       "overlap_decision": "disjoint",
       "required_context": [
-        "tools/source-context/profiles/source-tooling.json",
-        "tools/tool_commands.json",
-        "docs/source-architecture.md"
+        "tools/source-context/profiles/source-tooling.json"
       ],
       "max_initial_words": 4000,
       "max_result_words": 1600,
       "max_summary_words": 600,
       "conditional_context": [
         "selected tools/check_manifest.json entry",
+        "selected tools/tool_commands.json command entry",
+        "selected docs/source-architecture.md section",
         "selected tools/README.md command section",
         "checker selected by a failed check ID",
         "implementation helper listed by the manifest route"

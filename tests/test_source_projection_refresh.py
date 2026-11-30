@@ -115,12 +115,13 @@ class SourceProjectionRefreshTests(unittest.TestCase):
             _before, changes = prepare(root, (stage,))
             self.assertEqual(changes, {})
 
-    def test_check_first_is_explicit_and_provenance_normalizers_keep_generating(self):
+    def test_check_first_is_explicit_and_provenance_normalizers_require_exact_bytes(self):
         self.assertFalse(Stage("custom", (), ("x",), ("render.py",), ("check.py",)).preserve_current)
         for stage in STAGES:
             if stage.name in {"entry", "bootstrap"}:
                 self.assertFalse(stage.preserve_current)
-                self.assertFalse(stage.check_first)
+                self.assertTrue(stage.check_first)
+                self.assertIn("--check-exact", stage.check)
 
     def test_custom_stage_does_not_skip_rendering_from_an_incomplete_checker(self):
         with tempfile.TemporaryDirectory() as directory:

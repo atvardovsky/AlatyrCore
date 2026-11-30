@@ -219,6 +219,7 @@ class TargetRepositoryView:
     def __init__(self, target: Path) -> None:
         self.target = target.resolve()
         self._bytes_cache: dict[Path, _ContentSnapshot] = {}
+        self._retained_bytes = 0
         self._text_cache: dict[tuple[Path, str], ValidationRead[str]] = {}
         self._json_cache: dict[tuple[Path, str], ValidationRead[Any]] = {}
         self._observed: dict[Path, _ObservedTarget] = {}
@@ -355,7 +356,7 @@ class TargetRepositoryView:
 
     def retained_byte_count(self) -> int:
         """Count retained buffers, including separately read aliases, without I/O."""
-        return sum(len(item.data) for item in self._bytes_cache.values())
+        return self._retained_bytes
 
     def read_bytes_result(self, path: Path, *, max_bytes: int | None = None,
                           aggregate_max_bytes: int | None = None) -> ValidationRead[bytes]:
@@ -432,6 +433,7 @@ class TargetRepositoryView:
         digest = hashlib.sha256(data).hexdigest()
         snapshot = _ContentSnapshot(status=after, data=data, digest=digest)
         self._bytes_cache[key] = snapshot
+        self._retained_bytes += len(data)
         self._remember(after, digest)
         observe_context_bytes(self.target, resolved, data)
         return ValidationRead(status=after, value=data, digest=digest)
