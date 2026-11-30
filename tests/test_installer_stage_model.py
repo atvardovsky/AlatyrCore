@@ -1,10 +1,13 @@
 from __future__ import annotations
 
+import io
 import json
 import sys
 import tempfile
 import unittest
+from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
+from unittest.mock import patch
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -29,6 +32,46 @@ class InstallerStageModelTests(unittest.TestCase):
         self.plan = load_installer_stage_plan(
             ROOT / "installer/context-router.json", source_root=ROOT
         )
+
+    def test_reentry_checker_rejects_missing_or_unsafe_actions(self) -> None:
+        import check_session_continuity as checker
+
+        router_path = ROOT / "installer/context-router.json"
+        load_object = checker.load_object
+        current = load_object(router_path)["session_reentry"]["retained_source_reuse"]
+        cases = {
+            "current": current,
+            "algorithm only": "SHA-256",
+            "missing algorithm": {k: v for k, v in current.items() if k != "digest"},
+            "missing match action": {k: v for k, v in current.items() if k != "current_digest_match"},
+            "missing reload action": {k: v for k, v in current.items() if k != "missing_or_mismatch"},
+            "inverted match action": {**current, "current_digest_match": "reload-source"},
+            "unsafe fallback": {**current, "missing_or_mismatch": "reuse-retained-text"},
+        }
+        for name, value in cases.items():
+            def load_with_fixture(path):
+                data = load_object(path)
+                if path == router_path:
+                    data["session_reentry"]["retained_source_reuse"] = value
+                return data
+
+            output = io.StringIO()
+            with self.subTest(name=name), redirect_stdout(output), redirect_stderr(output), patch.object(
+                checker, "load_object", side_effect=load_with_fixture
+            ):
+                self.assertEqual(checker.main(), 0 if name == "current" else 1, output.getvalue())
+                if name != "current":
+                    self.assertIn("installer retained_source_reuse", output.getvalue())
+
+    def test_router_only_diff_selects_reentry_checker_and_fingerprints_input(self) -> None:
+        from check_all import load_manifest, select_checks
+
+        router = "installer/context-router.json"
+        with patch("check_all.git_changed_paths", return_value=[router]):
+            selected, fallback = select_checks(load_manifest(), "fast", "HEAD")
+        self.assertFalse(fallback)
+        check = next(item for item in selected if item["id"] == "session-continuity")
+        self.assertIn(router, check["contract_inputs"])
 
     def checkpoint_inputs(
         self, stage_id: str = "scope-selection"

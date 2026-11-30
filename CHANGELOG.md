@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Validate both installer re-entry actions, and run the check for router-only
+  changes so a missing reload cannot pass focused validation.
+
 - Isolate source-unit scheduling observations from nested test subprocesses.
   Avoid redundant exact-match projection renders, count retained validator
   bytes without rescanning buffers, and route worker and resumed installer

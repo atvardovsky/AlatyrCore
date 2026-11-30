@@ -30,7 +30,11 @@
       "current stage checkpoint when one exists",
       "current target revision and worktree evidence"
     ],
-    "retained_source_reuse": "Reuse available text only on current SHA-256 match; otherwise reload.",
+    "retained_source_reuse": {
+      "digest": "SHA-256",
+      "current_digest_match": "reuse-retained-text",
+      "missing_or_mismatch": "reload-source"
+    },
     "verify": [
       "checkpoint identity and completed-stage evidence",
       "current stage and next incomplete output",

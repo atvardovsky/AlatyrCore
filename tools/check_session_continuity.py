@@ -23,6 +23,11 @@ CONTINUITY_FILES = {
     ".ai/assistant/templates/session-continuity-packet.json",
     ".ai/assistant/templates/request-brief.json",
 }
+RETAINED_SOURCE_REUSE = {
+    "digest": "SHA-256",
+    "current_digest_match": "reuse-retained-text",
+    "missing_or_mismatch": "reload-source",
+}
 
 
 def load_object(path: Path) -> dict[str, object]:
@@ -157,11 +162,16 @@ def main() -> int:
             not isinstance(reentry, dict)
             or reentry.get("canonical_rule") != "ALATYR-CONTINUITY-001"
             or reentry.get("full_corpus_reload") is not False
-            or not isinstance(reentry.get("retained_source_reuse"), str)
-            or "SHA-256" not in reentry["retained_source_reuse"]
+            or not isinstance(reentry.get("verify"), list)
             or "newest-request action authorization" not in reentry.get("verify", [])
         ):
             failures.append("installer session reentry contract is incomplete")
+        elif reentry.get("retained_source_reuse") != RETAINED_SOURCE_REUSE:
+            failures.append(
+                "installer retained_source_reuse must specify SHA-256, "
+                "reuse-retained-text on current_digest_match, and "
+                "reload-source on missing_or_mismatch"
+            )
 
         for entrypoint in [ROOT / "AGENTS.md", TARGET / "AGENTS.md"]:
             if "ALATYR-CONTINUITY-001" not in entrypoint.read_text(encoding="utf-8"):
