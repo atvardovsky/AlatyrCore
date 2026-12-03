@@ -10,7 +10,7 @@ Regenerate both catalog surfaces with:
 python3 tools/render_target_validator_findings.py
 ```
 
-Catalog entries: 1783
+Catalog entries: 1787
 
 ## Families
 
@@ -30,8 +30,9 @@ Catalog entries: 1783
 - `CAPABILITY`: 10 codes.
 - `CHANGED`: 2 codes.
 - `CODEDOC`: 37 codes.
+- `CONDITIONAL`: 1 codes.
 - `CONSISTENCY`: 49 codes.
-- `CONTEXT`: 26 codes.
+- `CONTEXT`: 29 codes.
 - `CONTRACT`: 3 codes.
 - `DEBUG`: 140 codes.
 - `DELEGATION`: 102 codes.
@@ -685,6 +686,8 @@ Catalog entries: 1783
   Level: error. Source: `tools/target_adapter_validation/code_documentation.py`.
 - `CODEDOC_SELECTION_POLICY`
   Level: error. Source: `tools/target_adapter_validation/code_documentation.py`.
+- `CONDITIONAL_CONTEXT_UNINDEXED`
+  Level: error. Source: `tools/target_adapter_validation/context_catalogs.py`.
 - `CONSISTENCY_MAP_BINDING_INVENTORY`
   Level: error. Source: `tools/target_adapter_validation/consistency_map.py`.
 - `CONSISTENCY_MAP_BINDING_UNMATCHED`
@@ -818,6 +821,12 @@ Catalog entries: 1783
 - `CONTEXT_PACKET_TEMPLATE_INVALID_JSON`
   Level: error. Source: `tools/target_adapter_validation/context_catalogs.py`.
 - `CONTEXT_PACKET_TEMPLATE_INVALID_SHAPE`
+  Level: error. Source: `tools/target_adapter_validation/context_catalogs.py`.
+- `CONTEXT_PROFILE_CONDITIONAL_INVALID`
+  Level: error. Source: `tools/target_adapter_validation/context_catalogs.py`.
+- `CONTEXT_PROFILE_DESCRIPTOR_INVALID_JSON`
+  Level: error. Source: `tools/target_adapter_validation/context_catalogs.py`.
+- `CONTEXT_PROFILE_DESCRIPTOR_INVALID_SHAPE`
   Level: error. Source: `tools/target_adapter_validation/context_catalogs.py`.
 - `CONTEXT_ROUTER_INVALID_JSON`
   Level: error. Source: `tools/target_adapter_validation/task_decomposition.py`.

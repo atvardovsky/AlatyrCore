@@ -85,7 +85,7 @@ def _takeover_view(target, view, task_id, session_uid):
 
 def readiness(target: Path, source: Path | None = None, task_id: str | None = None,
               *, allow_detached: bool = False, takeover: bool = False,
-              session_uid: str | None = None) -> dict:
+              session_uid: str | None = None, full_inventory: bool = False) -> dict:
     target = target.resolve()
     view = TargetRepositoryView(target)
     issues = []
@@ -93,10 +93,30 @@ def readiness(target: Path, source: Path | None = None, task_id: str | None = No
     selected_ids = set()
     if takeover and not task_id:
         raise ValueError("takeover requires an explicit task ID")
+    if takeover and full_inventory:
+        raise ValueError("takeover and full inventory cannot be combined")
     manifest_data: dict = {}
     source_path = None
     state_path = ".ai/assistant/installation-state.json"
     accepted = False
+    baseline = {"state": "not-observed"}
+    bindings = []
+
+    def blocked() -> bool:
+        return any(issue.get("blocking", True) for issue in issues)
+
+    def finish(inventory_scope: str) -> dict:
+        if view.finalize():
+            issues.append({"code": "WORKTREE_INPUT_MUTATED", "path": ".ai/",
+                           "next_action": "recheck changed prerequisite inputs before continuing"})
+        return {"schema_version": 1, "report_kind": "alatyr-worktree-readiness",
+                "state": "blocked" if blocked() else "ready-for-context-review",
+                "source": str(source_path) if source_path is not None else None,
+                "baseline": baseline, "task_bindings": bindings, "issues": issues,
+                "task_inventory_scope": inventory_scope,
+                **({"takeover": takeover_view} if takeover else {}),
+                "authorization_granted": False, "acceptance_granted": False,
+                "limitation": "Prerequisite identities only, not content integrity, semantic readiness, permission or full adapter validation."}
     try:
         manifest = view.read_bytes_result(target / ".ai/alatyr.yaml", max_bytes=512 * 1024)
         data = safe_load(manifest.value.decode("utf-8")) if manifest.value is not None else None
@@ -122,15 +142,11 @@ def readiness(target: Path, source: Path | None = None, task_id: str | None = No
                 "blocking": issue["blocking"],
             }
         )
-    if takeover and any(issue["blocking"] for issue in issues):
-        if view.finalize():
-            raise ValueError("worktree routing inputs changed during takeover inspection")
-        return {"schema_version": 1, "report_kind": "alatyr-worktree-readiness",
-                "state": "blocked", "source": None, "baseline": {"state": "not-observed"},
-                "task_bindings": [], "issues": issues, "authorization_granted": False,
-                "acceptance_granted": False, "limitation": "Resolve the worktree first; no task evidence or peers were loaded.",
-                "takeover": {"state": "worktree-route-required", "selected_task_id": task_id, "tasks": [],
-                             "admission_state": "fresh-client-admission-required"}}
+    if blocked() and not full_inventory:
+        if takeover:
+            takeover_view = {"state": "worktree-route-required", "selected_task_id": task_id, "tasks": [],
+                             "admission_state": "fresh-client-admission-required"}
+        return finish("not-checked")
     try:
         resolver = runpy.run_path(str(ROOT / "templates/target/.ai/assistant/tools/alatyr_delegate.py"))["resolve_source"]
         source_path = resolver(target, source)
@@ -149,6 +165,11 @@ def readiness(target: Path, source: Path | None = None, task_id: str | None = No
                       for row in selected if row["hold"])
     if not accepted:
         issues.append({"code": "WORKTREE_INSTALLATION", "path": state_path, "next_action": "inspect installation state; finish or repair the target update"})
+    # Keep explicit diagnostic inventory and selected takeover available, but
+    # do not walk task history just to confirm an already blocked preflight.
+    limited_inventory = blocked() and not (full_inventory or takeover)
+    if limited_inventory and task_id is None:
+        return finish("not-checked")
     raw = view.read_bytes_result(target / INDEX, max_bytes=512 * 1024)
     tasks = None
     if raw.value is not None:
@@ -158,14 +179,14 @@ def readiness(target: Path, source: Path | None = None, task_id: str | None = No
                 tasks = index["tasks"]
         except (ValueError, UnicodeError, RecursionError):
             pass
-    bindings = []
     if tasks is None or len({task["task_id"] for task in tasks}) != len(tasks):
         issues.append({"code": "WORKTREE_TASK_INDEX", "path": INDEX, "next_action": "repair the registered task index"})
     else:
         if task_id is not None and not any(task["task_id"] == task_id for task in tasks):
             issues.append({"code": "WORKTREE_TASK_UNREGISTERED", "path": INDEX, "task_id": task_id, "next_action": "register the selected task explicitly"})
         for task in tasks:
-            if takeover and task["task_id"] not in selected_ids:
+            if (takeover and task["task_id"] not in selected_ids
+                    or limited_inventory and task["task_id"] != task_id):
                 continue
             binding = task["problem_model"]
             if task["state"] == "historical-evidence-missing":
@@ -238,16 +259,7 @@ def readiness(target: Path, source: Path | None = None, task_id: str | None = No
                         raise ValueError("active projection source binding differs")
             except (OSError, ValueError, UnicodeError, RecursionError) as exc:
                 issues.append({"code": "WORKTREE_TASK_PROJECTION", "task_id": task["task_id"], "path": binding["path"], "next_action": str(exc)})
-    if view.finalize():
-        issues.append({"code": "WORKTREE_INPUT_MUTATED", "path": ".ai/",
-                       "next_action": "recheck changed prerequisite inputs before continuing"})
-    return {"schema_version": 1, "report_kind": "alatyr-worktree-readiness",
-            "state": "blocked" if any(issue.get("blocking", True) for issue in issues) else "ready-for-context-review",
-            "source": str(source_path) if source_path is not None else None,
-            "baseline": baseline, "task_bindings": bindings, "issues": issues,
-            **({"takeover": takeover_view} if takeover else {}),
-            "authorization_granted": False, "acceptance_granted": False,
-            "limitation": "Prerequisite identities only, not content integrity, semantic readiness, permission or full adapter validation."}
+    return finish("selected" if limited_inventory or takeover else "all")
 
 
 def main() -> int:
@@ -256,7 +268,9 @@ def main() -> int:
     parser.add_argument("--framework-source", type=Path)
     parser.add_argument("--task-id")
     parser.add_argument("--require-ready", action="store_true")
-    parser.add_argument("--takeover", action="store_true", help="Inspect a selected task handoff without adopting authority.")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--takeover", action="store_true", help="Inspect a selected task handoff without adopting authority.")
+    mode.add_argument("--full-inventory", action="store_true", help="Inspect task bindings even when prerequisites are blocked.")
     parser.add_argument("--session-uid")
     parser.add_argument(
         "--allow-detached",
@@ -268,6 +282,7 @@ def main() -> int:
         report = readiness(
             args.target, args.framework_source, args.task_id,
             allow_detached=args.allow_detached, takeover=args.takeover, session_uid=args.session_uid,
+            full_inventory=args.full_inventory,
         )
         print(json.dumps(report, indent=2))
         return 1 if args.require_ready and report["state"] != "ready-for-context-review" else 0

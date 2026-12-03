@@ -420,6 +420,54 @@ class WorktreeContinuityTests(ActiveTaskFixture):
         self.assertEqual(checked["state"], "blocked")
         self.assertTrue(any(row["code"] == "WORKTREE_TASK_EVIDENCE" for row in checked["issues"]))
 
+    def test_blocked_baseline_skips_task_bindings_unless_inventory_is_requested(self):
+        self.retained()
+        manifest = self.target / ".ai/alatyr.yaml"
+        manifest.write_text(manifest.read_text().replace((ROOT / "VERSION").read_text().strip(), "0.0.0"))
+        with patch("worktree_readiness.bound_bytes", side_effect=AssertionError("blocked preflight loaded a model")):
+            short = readiness(self.target, ROOT)
+        full = readiness(self.target, ROOT, full_inventory=True)
+        self.assertEqual(short["state"], full["state"])
+        self.assertEqual(short["state"], "blocked")
+        self.assertIn("WORKTREE_BASELINE", {row["code"] for row in short["issues"]})
+        self.assertEqual(short["task_inventory_scope"], "not-checked")
+        self.assertEqual(full["task_inventory_scope"], "all")
+        self.assertEqual(short["task_bindings"], [])
+        self.assertTrue(full["task_bindings"])
+        self.assertFalse(full["authorization_granted"])
+
+        index_path = self.target / INDEX
+        index = json.loads(index_path.read_bytes())
+        unrelated = copy.deepcopy(index["tasks"][0])
+        unrelated["task_id"] = "unrelated-task"
+        unrelated.pop("analysis_handoff")
+        unrelated["problem_model"]["path"] = ".ai/.runtime/unrelated.json"
+        index["tasks"].append(unrelated)
+        index_path.write_text(json.dumps(index))
+        selected = readiness(self.target, ROOT, "fixture-task")
+        self.assertEqual(selected["state"], "blocked")
+        self.assertEqual(selected["task_inventory_scope"], "selected")
+        self.assertEqual([row["task_id"] for row in selected["task_bindings"]], ["fixture-task"])
+
+    def test_blocked_worktree_route_is_a_public_cli_stop_point(self):
+        self.retained()
+        subprocess.run(["git", "branch", "fixture-canonical"], cwd=self.target, check=True, capture_output=True)
+        subprocess.run(["git", "checkout", "--detach"], cwd=self.target, check=True, capture_output=True)
+        manifest = self.target / ".ai/alatyr.yaml"
+        with manifest.open("a", encoding="utf-8") as stream:
+            stream.write("\nbranch_policy:\n  alatyr_development_branch: fixture-canonical\n"
+                         "  require_canonical_worktree: true\n")
+        args = [sys.executable, "-B", str(ROOT / "tools/alatyr.py"), "worktree-preflight",
+                "--target", str(self.target), "--framework-source", str(ROOT), "--require-ready"]
+        short = subprocess.run(args, capture_output=True, text=True)
+        full = subprocess.run([*args, "--full-inventory"], capture_output=True, text=True)
+        short_report, full_report = json.loads(short.stdout), json.loads(full.stdout)
+        self.assertNotEqual(short.returncode, 0)
+        self.assertNotEqual(full.returncode, 0)
+        self.assertEqual(short_report["baseline"]["state"], "not-observed")
+        self.assertEqual(short_report["task_inventory_scope"], "not-checked")
+        self.assertEqual(full_report["task_inventory_scope"], "all")
+
     def test_no_handoff_never_reconstructs_or_accepts_alternate_model(self):
         with self.assertRaisesRegex(ValueError, "no reviewed"):
             restore(self.target, "fixture-task")

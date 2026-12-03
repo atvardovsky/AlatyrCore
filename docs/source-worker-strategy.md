@@ -57,26 +57,19 @@ workers unless a concrete policy reason is recorded.
 
 ## Capability And Decision Evidence
 
-The active assistant verifies current native-worker, parallel, model-routing,
-and result-delivery capability. Source policy never hard-codes a provider,
-client, backend, executable, or model.
+Verify native workers, parallelism, model routing and result delivery on the
+current provider-neutral surface. For `tools/alatyr.py plan-work`, supply
+fresh session-bound capability with `context_transport`:
+`parent_history: excluded` and a short `runtime_evidence` reference to the
+observed launch option or behavior. Use that mode; a packet cannot prove
+history exclusion. Stay local if isolation is unverified.
 
-Record all policy `decision_evidence` fields. Its decision rules require or
-forbid `skip_reason_id`. If workers are unavailable or unverified, report that
-and continue primary-owned. Keeping an eligible available packet local requires
-an applicable policy reason ID and task-specific evidence, not a generic claim
-that delegation was unhelpful.
-
-After runtime verification, `tools/alatyr.py plan-work` accepts a current-session
-capability record plus workstream, kept-local, skip-reason and evidence inputs.
-Enforce every policy freshness, timestamp and session-binding constraint.
-Preflight proves neither client probing, dispatch nor result delivery, and
-cannot establish completion; use the execution-tree ledger and primary
-convergence instead.
-Verify that a new assignment starts/resumes a turn, rather than only delivering
-a message. Record observed task/worker/attempt identity and check live status or
-the correctly bound immediate result. Use the canonical optional assignment
-protocol and dispatch observation without claiming provider authentication.
+Record policy `decision_evidence`, including a valid `skip_reason_id` and
+task evidence when required. Preflight neither proves probing or dispatch nor
+authenticates observations. Verify a new/resumed turn, not just message delivery;
+bind the task, worker and attempt to live status or its immediate result.
+Use assignment observations, the execution ledger and primary convergence
+for completion. Historical receipts are unchanged.
 
 Before dispatch, `prepare-worker-context` freezes the actual prompt, visible
 bootstrap, packet and bounded files. Supply every other allocated worker's

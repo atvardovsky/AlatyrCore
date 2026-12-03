@@ -128,12 +128,16 @@
       "code_count": 37
     },
     {
+      "id": "CONDITIONAL",
+      "code_count": 1
+    },
+    {
       "id": "CONSISTENCY",
       "code_count": 49
     },
     {
       "id": "CONTEXT",
-      "code_count": 26
+      "code_count": 29
     },
     {
       "id": "CONTRACT",
@@ -3048,6 +3052,15 @@
       ]
     },
     {
+      "code": "CONDITIONAL_CONTEXT_UNINDEXED",
+      "levels": [
+        "error"
+      ],
+      "sources": [
+        "tools/target_adapter_validation/context_catalogs.py"
+      ]
+    },
+    {
       "code": "CONSISTENCY_MAP_BINDING_INVENTORY",
       "levels": [
         "error"
@@ -3644,6 +3657,33 @@
     },
     {
       "code": "CONTEXT_PACKET_TEMPLATE_INVALID_SHAPE",
+      "levels": [
+        "error"
+      ],
+      "sources": [
+        "tools/target_adapter_validation/context_catalogs.py"
+      ]
+    },
+    {
+      "code": "CONTEXT_PROFILE_CONDITIONAL_INVALID",
+      "levels": [
+        "error"
+      ],
+      "sources": [
+        "tools/target_adapter_validation/context_catalogs.py"
+      ]
+    },
+    {
+      "code": "CONTEXT_PROFILE_DESCRIPTOR_INVALID_JSON",
+      "levels": [
+        "error"
+      ],
+      "sources": [
+        "tools/target_adapter_validation/context_catalogs.py"
+      ]
+    },
+    {
+      "code": "CONTEXT_PROFILE_DESCRIPTOR_INVALID_SHAPE",
       "levels": [
         "error"
       ],

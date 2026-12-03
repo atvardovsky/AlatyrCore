@@ -1134,6 +1134,7 @@ def validate_runtime_capability(
     *,
     session_id: str,
     now: datetime | None = None,
+    require_isolated_transport: bool = False,
 ) -> dict[str, Any]:
     """Validate bounded, timezone-aware capability evidence for this session."""
     if not _nonempty_string(session_id):
@@ -1141,6 +1142,8 @@ def validate_runtime_capability(
     if not isinstance(record, dict):
         raise SourceWorkerContractError("worker capability record must be an object")
     required = set(_string_list(contract["required_fields"], label="capability required_fields"))
+    if "context_transport" in record:
+        required.add("context_transport")
     _require_exact_fields(record, required, "worker capability record")
     expected = {
         "schema_version": contract["schema_version"],
@@ -1166,7 +1169,7 @@ def validate_runtime_capability(
     maximum = record.get("max_parallelism")
     if not isinstance(maximum, int) or isinstance(maximum, bool) or maximum < contract["minimum_parallelism"]:
         raise SourceWorkerContractError("worker capability record has insufficient parallelism")
-    if record.get("worker_context_mode") not in {"isolated-explicit", "inherited-measured"}:
+    if record.get("worker_context_mode") not in ("isolated-explicit", "inherited-measured"):
         raise SourceWorkerContractError(
             "worker capability record lacks safe measured context handling"
         )
@@ -1188,4 +1191,17 @@ def validate_runtime_capability(
         raise SourceWorkerContractError("worker capability record is expired")
     if expires_at <= verified_at or expires_at - verified_at > maximum_validity:
         raise SourceWorkerContractError("worker capability validity window is invalid")
+    if "context_transport" in record or require_isolated_transport:
+        transport = record.get("context_transport")
+        # A supplied packet is not evidence that the host excludes parent history.
+        if (record["worker_context_mode"] != "isolated-explicit"
+                or not isinstance(transport, dict)
+                or set(transport) != {"parent_history", "runtime_evidence"}
+                or transport["parent_history"] != "excluded"
+                or not _nonempty_string(transport["runtime_evidence"])
+                or len(transport["runtime_evidence"]) > 512):
+            raise SourceWorkerContractError(
+                "source worker transport requires current runtime evidence of excluded parent history; "
+                "keep the work local if the host cannot establish an isolated launch"
+            )
     return record

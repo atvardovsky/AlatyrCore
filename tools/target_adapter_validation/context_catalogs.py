@@ -12,6 +12,7 @@ from context_catalog import (
     load_codebook,
     validate_context_catalog,
 )
+from target_validation_support import is_target_relative_path
 
 
 CATALOG_ROOTS = {
@@ -51,6 +52,29 @@ def _target_references(value: Any) -> set[str]:
     elif isinstance(value, str) and value.startswith(".ai/"):
         references.add(value)
     return references
+
+
+def _validate_upgrade_routes(sink: FindingSink, router: dict, indexed_paths: set[str]) -> None:
+    profiles = router.get("profile_index")
+    if not isinstance(profiles, dict) or "framework-upgrade" not in profiles:
+        return
+    entry = profiles["framework-upgrade"]
+    path = entry.get("descriptor") if isinstance(entry, dict) else None
+    # Invalid profile descriptors are already reported by the router phase.
+    if not isinstance(path, str) or not is_target_relative_path(path):
+        return
+    descriptor = sink.load_json_object(sink.target_path(path), "CONTEXT_PROFILE_DESCRIPTOR")
+    if descriptor is None:
+        return
+    from context_planning import ContextPlanningError, conditional_context_routes
+
+    try:
+        conditional_context_routes(descriptor, indexed_paths, path)
+    except ContextPlanningError as exc:
+        if exc.code == "CONDITIONAL_CONTEXT_UNINDEXED":
+            sink.error("CONDITIONAL_CONTEXT_UNINDEXED", str(exc), exc.details["path"])
+        else:
+            sink.error("CONTEXT_PROFILE_CONDITIONAL_INVALID", str(exc), path)
 
 
 def _validate_packet_obligations(
@@ -420,6 +444,8 @@ def validate_context_catalog_contract(sink: FindingSink, manifest: Any) -> None:
             "reference coverage was deferred for invalid contours: "
             + ", ".join(sorted(failed_contours)),
         )
+    else:
+        _validate_upgrade_routes(sink, router, indexed_paths)
 
     codebook_path = sink.target_path(CODEBOOK)
     try:

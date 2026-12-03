@@ -56,6 +56,7 @@ def capability_record(max_parallelism: int = 2) -> dict[str, object]:
         "write_isolation": "read-only",
         "result_delivery": True,
         "worker_context_mode": "isolated-explicit",
+        "context_transport": {"parent_history": "excluded", "runtime_evidence": "Observed isolated launch option in the fixture runtime"},
         "model_binding": "client-default",
         "verified_at": "2026-09-03T12:00:00Z",
         "expires_at": "2026-09-03T12:20:00Z",
@@ -554,6 +555,10 @@ class MinimumWorkPlanTests(unittest.TestCase):
             ({"verified_at": "2026-09-03T11:00:00Z"}, SESSION_ID, "stale"),
             ({"session_id": "other-session"}, SESSION_ID, "session_id"),
             ({}, "", "session_id"),
+            ({"context_transport": None}, SESSION_ID, "excluded parent history"),
+            ({"context_transport": {"parent_history": "included", "runtime_evidence": "measured"}},
+             SESSION_ID, "excluded parent history"),
+            ({"worker_context_mode": "inherited-measured"}, SESSION_ID, "excluded parent history"),
         ]
         for updates, session_id, error in cases:
             with self.subTest(error=error):
@@ -568,6 +573,15 @@ class MinimumWorkPlanTests(unittest.TestCase):
                         runtime_capability_record=record,
                         worker_session_id=session_id,
                     )
+
+    def test_packet_only_capability_cannot_recommend_source_workers(self) -> None:
+        from plan_minimum_work import _capability_preflight
+
+        packet_only = capability_record()
+        del packet_only["context_transport"]
+        with self.assertRaisesRegex(ValueError, "excluded parent history"):
+            _capability_preflight("large-or-resumable", runtime_capability="available",
+                                  runtime_capability_record=packet_only, worker_session_id=SESSION_ID, now=NOW)
 
     def test_preflight_cannot_claim_workers_were_delegated(self) -> None:
         selection = SelectionResult(

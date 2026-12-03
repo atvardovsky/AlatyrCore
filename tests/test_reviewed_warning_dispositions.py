@@ -7,6 +7,7 @@ from pathlib import Path
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
 from target_adapter_validation.harness_scenarios.common import validator
@@ -60,6 +61,34 @@ class ReviewedWarningTests(unittest.TestCase):
         current = self.run_archive(selected=True)
         self.assertEqual(next(f for f in current.findings if f.code == "APPROVAL_PATCH_CHANGED").level, "warning")
         self.assertTrue(any(f.level == "error" for f in current.findings))
+
+    def test_retained_alias_lookup_reuses_work_but_rechecks_selected_identity(self):
+        from retained_evidence import load_retention_bindings
+        from target_adapter_validation.reviewed_warning_dispositions import ReviewedDispositions
+
+        retained = ".ai/assistant/approvals/archive/2026-10/old.json"
+        self.write(retained, (self.root / self.record).read_text())
+        (self.root / self.record).unlink()
+        self.write(".ai/assistant/retained-evidence-index.json", {
+            "schema_version": 1, "record_kind": "alatyr-retained-evidence-index", "authority": "none",
+            "decision": self.ref("docs/decision.md"),
+            "entries": [{"original_path": self.record, "retained_path": retained,
+                         "sha256": self.ref(retained)["sha256"], "kind": "approval-record", "reason": "Preserve exact archived bytes"}],
+        })
+        current = validator(self.root)
+        review = ReviewedDispositions(current, self.root / self.index)
+        current.approval_records = [self.root / "different.json"]
+        args = ("APPROVAL_PATCH_CHANGED", self.message, self.record)
+        with patch("target_adapter_validation.reviewed_warning_dispositions.load_retention_bindings",
+                   wraps=load_retention_bindings) as load:
+            for _ in range(10):
+                result = review.disposition(*args, eligible=True)
+                self.assertEqual(result["index"], self.ref(self.index))
+            self.assertEqual(load.call_count, 1)
+            current.approval_records = [self.root / retained.upper()]
+            self.assertIsNone(review.disposition(*args, eligible=True))
+            self.assertTrue(any(f.code == "REVIEWED_WARNING_CURRENT_CONFLICT" for f in current.findings))
+            self.assertEqual(load.call_count, 2)
 
     def test_stale_source_or_unobserved_message_rolls_back_every_disposition(self):
         for field in ("sha256", "message"):

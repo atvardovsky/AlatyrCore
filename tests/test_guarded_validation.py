@@ -239,7 +239,12 @@ class GuardedValidationTests(RequestLifecycleFixture):
         self.assertIn("budget exhausted", launch(plan)["reason"])
         hub = self.target / ".git/alatyr-validation-lanes"
         with file_lock(hub / "heavy.lock"):
-            self.assertIn("lock timed out", launch({**lane, "objective": "other"})["reason"])
+            busy = launch({**lane, "objective": "other"})
+            self.assertIn("lock timed out", busy["reason"])
+            self.assertEqual(busy["status"], "lane-busy")
+            self.assertFalse(busy["command_started"])
+            self.assertFalse(busy["acceptance_granted"])
+            self.assertFalse((hub / "other.json").exists())
         self.assertEqual(len(seen), 1)
 
     def test_required_retry_binds_the_real_attempt_and_changed_condition(self):

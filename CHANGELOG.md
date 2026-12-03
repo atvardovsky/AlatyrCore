@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- Stop blocked worktree preflight before task inventory unless explicitly
+  requested. Check upgrade context routes during assessment and before
+  hydrating selected content. Keep reviewed historical-warning lookups scoped
+  to the current authority selection.
+- Require verified parent-history exclusion for AlatyrCore source worker
+  planning. Report a busy opt-in validation lane without starting a child,
+  consuming an attempt, or reusing a test result.
+
 - Validate both installer re-entry actions, and run the check for router-only
   changes so a missing reload cannot pass focused validation.
 

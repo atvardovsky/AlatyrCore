@@ -293,12 +293,13 @@ schema/template comparison prefers the exact installed pin over version history.
 
 `publish-task` previews one active model, derived projection and index binding.
 
-For linked-worktree prerequisites, reviewed active handoffs, exact restoration,
-acknowledged publication observations and optional per-host build planning, see
-[Worktree Collaboration Helpers](../docs/collaboration-worktrees.md). These
-conditional helpers do not add bootstrap context, grant permission or replace
-full acceptance. `worktree-preflight` is read-only; `restore-task` writes ignored
-runtime bytes only with explicit `--write`.
+See [Worktree Collaboration Helpers](../docs/collaboration-worktrees.md) for
+worktree prerequisites, reviewed handoffs, exact restoration, publication
+acknowledgements and per-host build planning. These helpers add no bootstrap
+context, permission or acceptance. `worktree-preflight` normally skips inventory
+on blockers, retaining selected task diagnostics where the worktree route is
+known. Use the source CLI's `--full-inventory` for all task diagnostics.
+`restore-task` writes ignored bytes only with `--write`.
 When `branch_policy.alatyr_development_branch` is configured, the preflight also
 reports `WORKTREE_ROUTING_REQUIRED`, `WORKTREE_PATH_MISSING`,
 `WORKTREE_PATH_INVALID` or `WORKTREE_CANONICAL_UNAVAILABLE` for a detached,

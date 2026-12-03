@@ -6,7 +6,10 @@ import hashlib
 import re
 from pathlib import Path
 
-from retained_evidence import MAX_INDEX_BYTES, bound_file, exact_path, historical_artifact, read_regular, strict_json
+from retained_evidence import (
+    MAX_INDEX_BYTES, bound_file, exact_path, historical_artifact,
+    load_retention_bindings, read_regular, strict_json,
+)
 
 HISTORICAL_CODES = frozenset({
     "APPROVAL_PATCH_CHANGED", "APPROVAL_PLAN_FILE_MISSING", "APPROVAL_PLAN_HASH_MISMATCH",
@@ -22,7 +25,8 @@ class ReviewedDispositions:
         self.name = exact_path(str(selected.relative_to(sink.target)) if selected.is_absolute() else str(selected))
         if sink.validation_scope != "full" or sink.approval_archive_mode != "full":
             raise ValueError("reviewed dispositions require full validation and full approval audit")
-        data = strict_json(read_regular(sink.context, self.name, limit=MAX_INDEX_BYTES))
+        raw = read_regular(sink.context, self.name, limit=MAX_INDEX_BYTES)
+        data = strict_json(raw)
         fields = {"schema_version", "record_kind", "authority", "reviewed_by", "reviewed_at", "decision", "owner", "entries"}
         if (not isinstance(data, dict) or set(data) != fields or type(data["schema_version"]) is not int
                 or data["schema_version"] != 1 or data["record_kind"] != "alatyr-reviewed-warning-dispositions"
@@ -46,7 +50,9 @@ class ReviewedDispositions:
         source_bytes = 0
         self.decision = data["decision"]
         self.owner = data["owner"]
-        self.index_digest = hashlib.sha256(read_regular(sink.context, self.name, limit=MAX_INDEX_BYTES)).hexdigest()
+        self.index_digest = hashlib.sha256(raw).hexdigest()
+        self._selected_key = None
+        self._selected_authority: frozenset[str] = frozenset()
         for entry in entries:
             if not isinstance(entry, dict) or set(entry) != {"path", "sha256", "code", "message", "classification", "reason"}:
                 raise ValueError("review entry must contain exact source/finding/classification fields")
@@ -76,19 +82,23 @@ class ReviewedDispositions:
                 raise ValueError("duplicate reviewed finding identity")
             portable.add(normalized); self.entries[key] = entry
 
+    def _current_authority(self) -> frozenset[str]:
+        selected = frozenset(self.sink.rel(p).casefold()
+                             for p in (*self.sink.approval_records, *self.sink.change_packages))
+        if selected != self._selected_key:
+            retained = load_retention_bindings(self.sink.context)
+            aliases = (item.original_path.casefold() for item in retained.artifacts.values()
+                       if item.storage_path.casefold() in selected) if retained and selected else ()
+            self._selected_authority = selected.union(aliases)
+            self._selected_key = selected
+        return self._selected_authority
+
     def disposition(self, code, message, path, *, eligible):
         key = (path, code, message)
         entry = self.entries.get(key)
         if entry is None:
             return None
-        selected = {self.sink.rel(p) for p in (*self.sink.approval_records, *self.sink.change_packages)}
-        from retained_evidence import load_retention_bindings
-        retained = load_retention_bindings(self.sink.context)
-        if retained:
-            for item in retained.artifacts.values():
-                if item.storage_path.casefold() in {name.casefold() for name in selected}:
-                    selected.add(item.original_path)
-        if not eligible or path.casefold() in {name.casefold() for name in selected}:
+        if path.casefold() in self._current_authority() or not eligible:
             self.sink.error("REVIEWED_WARNING_CURRENT_CONFLICT", "historical review cannot classify selected or current authority", path)
             return None
         self.used.add(key)

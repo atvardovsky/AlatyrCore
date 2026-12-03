@@ -824,7 +824,9 @@ def _validate_runtime_capability_record(
     now: datetime | None,
 ) -> dict[str, Any]:
     policy = _load_source_worker_policy()["runtime_capability_contract"]
-    return validate_runtime_capability(record, policy, session_id=session_id, now=now)
+    return validate_runtime_capability(
+        record, policy, session_id=session_id, now=now, require_isolated_transport=True,
+    )
 
 
 def _capability_preflight(

@@ -7,7 +7,7 @@ import json
 import re
 from dataclasses import dataclass, replace
 from pathlib import Path, PurePosixPath, PureWindowsPath
-from typing import Any, Iterable
+from typing import Any, Collection, Iterable
 from architecture_context import architecture_context
 from validation_route_contract import CONTRACT_PATH, validation_route_failures
 from context_input_snapshot import ContextInputChanged, ContextInputLimit, ContextInputSnapshot, read_context_bytes
@@ -927,18 +927,16 @@ def _verify_selected_content(
     return verified
 
 
-def _conditional_dependency_evidence(
+def conditional_context_routes(
     descriptor: dict[str, Any],
-    catalogs: _Catalogs,
-    selected: Iterable[CatalogItem],
+    indexed_paths: Collection[str],
     descriptor_path: str,
 ) -> list[dict[str, str]]:
-    """Record lazy profile dependencies without treating triggers as satisfied."""
+    """Validate lazy route identities without reading their content."""
 
     conditional = descriptor.get("conditional_context", [])
     if not isinstance(conditional, list):
         raise _field_error(descriptor_path, "conditional_context", "a list", conditional)
-    selected_paths = {item.path for item in selected}
     evidence: list[dict[str, str]] = []
     for index, dependency in enumerate(conditional):
         field = f"conditional_context[{index}]"
@@ -946,7 +944,7 @@ def _conditional_dependency_evidence(
         path = _artifact_path(dependency.get("path"), descriptor_path, f"{field}.path")
         when = _text(dependency.get("when"), descriptor_path, f"{field}.when")
         normalized = _normalize_relative(path, "conditional context path")
-        if normalized not in catalogs.by_path:
+        if normalized not in indexed_paths:
             raise ContextPlanningError(
                 "CONDITIONAL_CONTEXT_UNINDEXED",
                 f"conditional context is absent from recursive catalogs: {normalized}",
@@ -958,7 +956,6 @@ def _conditional_dependency_evidence(
             {
                 "path": normalized,
                 "when": when.strip(),
-                "status": "selected" if normalized in selected_paths else "omitted",
             }
         )
     return evidence
@@ -1327,6 +1324,7 @@ def _ready_plan(request: ContextPlanRequest) -> dict[str, Any]:
             upgrade_required=True,
         )
     catalogs = _load_catalogs(target, router)
+    conditional_dependencies = conditional_context_routes(descriptor, catalogs.by_path.keys(), descriptor_path)
     working_document, working_api = _working_request(request, target)
     owner_index = _owner_index(catalogs) if working_api is not None else None
     working_view = None
@@ -1447,9 +1445,9 @@ def _ready_plan(request: ContextPlanRequest) -> dict[str, Any]:
     normalized_reasons = {
         item_id: sorted(values) for item_id, values in sorted(reasons.items())
     }
-    conditional_dependencies = _conditional_dependency_evidence(
-        descriptor, catalogs, selected.values(), descriptor_path
-    )
+    selected_paths = {item.path for item in selected.values()}
+    for dependency in conditional_dependencies:
+        dependency["status"] = "selected" if dependency["path"] in selected_paths else "omitted"
     try:
         content_packet = build_context_packet(
             profile=request.profile,

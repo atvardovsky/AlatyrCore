@@ -15,7 +15,7 @@ import uuid
 
 from cli_inputs import json_object
 from delivery_receipts import sha256
-from local_file_lock import file_lock
+from local_file_lock import LocalLockTimeout, file_lock
 from request_values import fields, integer
 from session_presence_store import git_identity, safe_hub
 from support_write_transaction import read_output, replace_output, safe_output
@@ -227,13 +227,20 @@ def _execute(hub, path, raw, history, target, lane, argv, result, recheck, verif
 def run_lane(target, lane, argv, result, recheck, verify, runner):
     """One cooperating expensive child per Git common directory; no host-wide lock."""
     identity = lane["objective"]
+    acquired = False
     try:
         _, presence, _ = git_identity(target)
         hub = presence.with_name("alatyr-validation-lanes")
         safe_hub(hub, create=True)
         path = hub / (identity + ".json")
         with file_lock(safe_output(hub, hub / "heavy.lock"), timeout=0.05):
+            acquired = True
             raw, history = _ledger(hub, path, identity, lane["limits"])
             return _execute(hub, path, raw, history, target, lane, argv, result, recheck, verify, runner)
+    except LocalLockTimeout as exc:
+        if acquired:
+            return _result(result, identity, "launch-blocked", reason=str(exc)[:400])
+        return _result(result, identity, "lane-busy", reason=str(exc),
+                       next_action="Keep independent work moving. Recheck the existing lane before requesting another launch.")
     except (OSError, ValueError, RuntimeError, subprocess.SubprocessError) as exc:
         return _result(result, identity, "launch-blocked", reason=str(exc)[:400])

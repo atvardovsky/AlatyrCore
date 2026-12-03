@@ -2,11 +2,16 @@
 
 from __future__ import annotations
 
+import errno
 import os
 import stat
 import time
 from contextlib import contextmanager
 from pathlib import Path
+
+
+class LocalLockTimeout(ValueError):
+    """The operating-system lock was busy past the caller's deadline."""
 
 
 def regular_file(path: Path, *, missing_ok: bool = False) -> None:
@@ -40,9 +45,11 @@ def file_lock(path: Path, *, timeout: float = 5.0):
                     import fcntl
                     fcntl.flock(stream.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
                 break
-            except OSError:
+            except OSError as exc:
+                if exc.errno not in {errno.EACCES, errno.EAGAIN, errno.EWOULDBLOCK}:
+                    raise
                 if time.monotonic() >= deadline:
-                    raise ValueError("local writer lock timed out")
+                    raise LocalLockTimeout("local writer lock timed out") from exc
                 time.sleep(0.02)
         try:
             if os.fstat(stream.fileno()).st_size == 0:

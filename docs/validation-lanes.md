@@ -59,7 +59,10 @@ errors outside the compact gate output.
 One cooperating expensive launch holds the Git-common lane at a time. A
 bounded journal under the Git common directory's `alatyr-validation-lanes/`
 tracks each objective across linked worktrees and sessions. It charges
-preflight failures and reserves time before launching. A policy edit cannot
+preflight failures and reserves time before launching. If another worktree
+holds the lane, `lane-busy` reports that no child started or attempt was
+reserved. Continue independent work and recheck admission before retrying.
+A policy edit cannot
 increase a retained budget. Exhaustion calls for owner reassessment, not a
 new objective. After a crash, do not clear a retained reservation unless the
 owner verifies the owned child and its resources are stopped.

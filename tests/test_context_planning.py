@@ -9,6 +9,7 @@ import tempfile
 import unittest
 from dataclasses import replace
 from pathlib import Path
+from unittest.mock import patch
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -604,13 +605,38 @@ class ContextPlanningTests(unittest.TestCase):
         write_text(self.fixture.project / "unindexed.md", "unindexed guidance\n")
         self.fixture.refresh_catalogs()
 
-        result = plan_target_context(self.request())
+        with patch("context_planning._verify_selected_content",
+                   side_effect=AssertionError("unroutable dependency hydrated selected content")):
+            result = plan_target_context(self.request())
 
         self.assertEqual(result["status"], "unavailable")
         self.assertTrue(result["upgrade_required"])
         self.assertEqual(
             result["errors"][0]["code"], "CONDITIONAL_CONTEXT_UNINDEXED"
         )
+
+    def test_assessment_catalog_phase_checks_installed_upgrade_descriptor_routes(self) -> None:
+        from target_adapter_validation.context_catalogs import validate_context_catalog_contract
+        from target_adapter_validation.harness_scenarios.common import validator
+
+        router_path = self.fixture.assistant / "context-router.json"
+        router = json.loads(router_path.read_bytes())
+        profile_path = self.fixture.assistant / "context/profiles/code-local.json"
+        descriptor = json.loads(profile_path.read_bytes())
+        router["profile_index"]["framework-upgrade"] = router["profile_index"]["code-local"]
+        write_json(router_path, router)
+        for path, should_fail in ((".ai/project/unindexed-tool.sh", True),
+                                  (".ai/project/billing.md", False)):
+            with self.subTest(path=path):
+                descriptor["conditional_context"] = [{"path": path, "when": "repair uses the checker"}]
+                write_json(profile_path, descriptor)
+                self.fixture.refresh_catalogs()
+                sink = validator(self.fixture.root)
+                validate_context_catalog_contract(sink, None)
+                errors = [item for item in sink.findings if item.code == "CONDITIONAL_CONTEXT_UNINDEXED"]
+                self.assertEqual(bool(errors), should_fail)
+                if should_fail:
+                    self.assertEqual((errors[0].level, errors[0].path), ("error", path))
 
     def test_selected_profile_placeholder_returns_upgrade_evidence(self) -> None:
         profile = self.fixture.assistant / "context/profiles/code-local.json"
