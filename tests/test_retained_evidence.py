@@ -3,14 +3,16 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 from pathlib import Path
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
 from target_adapter_validation.context import TargetRepositoryView
-from retained_evidence import RetentionIndex
+from retained_evidence import RetentionIndex, historical_artifact
 
 
 class RetainedEvidenceTests(unittest.TestCase):
@@ -49,6 +51,25 @@ class RetainedEvidenceTests(unittest.TestCase):
         self.assertEqual(result.storage_path, self.saved)
         self.assertEqual(result.content, (self.root / self.saved).read_bytes())
         self.assertFalse((self.root / self.old).exists())
+
+    def test_literal_crlf_history_requests_binary_descriptor(self):
+        data = b'{\r\n  "approval_id": "old"\r\n}\r\n'
+        self.write(self.old, data)
+        view = TargetRepositoryView(self.root)
+        native_binary = getattr(os, "O_BINARY", 0)
+        binary_flag = native_binary or 0x8000
+        open_file = os.open
+
+        def verify_binary_open(path, flags):
+            self.assertTrue(flags & binary_flag, "exact-byte evidence reads must request O_BINARY")
+            return open_file(path, flags if native_binary else flags & ~binary_flag)
+
+        with patch.object(os, "O_BINARY", binary_flag, create=True), patch.object(
+            os, "open", side_effect=verify_binary_open
+        ):
+            artifact = historical_artifact(view, self.old, purpose="historical-witness")
+        self.assertEqual(artifact.content, data)
+        self.assertEqual(artifact.sha256, hashlib.sha256(data).hexdigest())
 
     def test_current_authority_purposes_never_follow_aliases(self):
         for purpose in ("current-approval", "current-source", "selected-task-completion", "unknown"):

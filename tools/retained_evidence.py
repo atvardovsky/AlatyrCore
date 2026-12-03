@@ -54,7 +54,11 @@ def read_regular(view, name: str, *, limit=MAX_ARTIFACT_BYTES) -> bytes:
         raise ValueError("retained evidence must be a single-linked regular file")
     # A cached validation snapshot is not a fresh retained-artifact read. Compare
     # with a bounded descriptor read, including equal-size/restored-mtime changes.
-    fd = os.open(path, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0))
+    flags = (
+        os.O_RDONLY | getattr(os, "O_BINARY", 0)
+        | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0)
+    )
+    fd = os.open(path, flags)
     try:
         opened = os.fstat(fd)
         if (opened.st_dev, opened.st_ino, opened.st_nlink, opened.st_size) != (before.st_dev, before.st_ino, 1, before.st_size):

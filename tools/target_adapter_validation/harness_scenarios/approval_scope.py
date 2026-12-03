@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import json
+
 from .common import (
     AdapterValidatorConfig,
     Finding,
@@ -156,7 +158,10 @@ def run(target: Path, failures: list[str]) -> None:
         "patch_changed_after_approval": "yes: historical correction",
         "implementation_within_scope": "yes",
     }
-    write_json(historical_path, historical_data)
+    historical_path.parent.mkdir(parents=True, exist_ok=True)
+    historical_path.write_text(
+        json.dumps(historical_data, indent=2) + "\n", encoding="utf-8", newline="\r\n"
+    )
 
     ordinary_health = validator(
         historical_target, validation_phase="acceptance"
