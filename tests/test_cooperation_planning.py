@@ -202,6 +202,15 @@ class WorkerHandoffTests(unittest.TestCase):
             draft, serialized = handoff(result, self.packet, self.contents, {"worker_seconds": value})
             self.assertEqual(serialized, original)
             self.assertEqual(draft["canonical_result_sha256"], result["subtree_sha256"])
+            self.assertNotIn("elapsed_comparison", draft)
+        for value in (8, 12, 16):
+            draft, serialized = handoff(result, self.packet, self.contents, {
+                "primary_only_elapsed_seconds": 12, "delegated_elapsed_seconds": value,
+            })
+            self.assertEqual(serialized, original)
+            self.assertEqual(compact_handoff(draft)["elapsed_comparison"], {
+                "state": "advisory-unqualified", "primary_only_minus_delegated_seconds": 12 - value,
+            })
         for bad in (True, False, None, [], {}, "1", -1, float("nan"), float("inf"), 10**1000):
             with self.subTest(bad=str(bad)[:30]), self.assertRaises(ValueError):
                 observed_metrics({"worker_seconds": bad})

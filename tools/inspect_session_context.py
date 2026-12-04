@@ -295,6 +295,13 @@ def context_report(args: argparse.Namespace) -> tuple[dict, dict]:
         report["changed_paths"] = sorted(path for path in before.keys() | after.keys() if before.get(path) != after.get(path))
         report["same_target_and_contour"] = comparable
         report["workspace_control_matches"] = control_matches
+        report["resume_actions"] = {
+            "content": ("capture-compatible-baseline" if not comparable else
+                        "reconcile-changed-sources" if report["changed_paths"] else
+                        "confirm-retained-text-or-reload"),
+            "workspace": "review-and-rebind" if not control_matches else "unchanged",
+            "host_retention": "not-verified",
+        }
         if not control_matches:
             report["workspace_control_changed"] = True
     if "knowledge" in current:
@@ -303,11 +310,15 @@ def context_report(args: argparse.Namespace) -> tuple[dict, dict]:
         report["checked_at"] = datetime.now(timezone.utc).isoformat(timespec="microseconds")
         if report["knowledge"]["expired_ids"] and status in {"current", "baseline-candidate"}:
             status = report["status"] = "rehydration-required"
+        if report["knowledge"]["expired_ids"] and "resume_actions" in report:
+            report["resume_actions"]["knowledge"] = "replan-expired-knowledge"
     if baseline_path is not None and read_regular_context_bytes(
         baseline_path, max_bytes=MAX_BASELINE_BYTES
     ) != raw:
         raise ValueError("retained session-context baseline changed during comparison")
     if status not in {"current", "baseline-candidate"}:
+        if status in {"update-in-progress", "installation-degraded"} and "resume_actions" in report:
+            report["resume_actions"]["workspace"] = "resolve-installation-first"
         report["recovery"] = (
             "Peers remain inspect-only; the authorized installer/updater follows lifecycle adaptation and strict acceptance."
             if status in {"update-in-progress", "installation-degraded"} else

@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- Bind context-slice receipts to the exact delivered bytes and invalidate
+  unbound legacy receipts. Separate content reload from workspace re-entry,
+  preserve obligation previews in compact plans, and report optional matched
+  worker elapsed observations without changing canonical evidence.
+- Compare retained-evidence descriptor timestamps within the same metadata
+  view; keep exact-byte and path-mutation checks on Windows.
+
 - Stop blocked worktree preflight before task inventory unless explicitly
   requested. Check upgrade context routes during assessment and before
   hydrating selected content. Keep reviewed historical-warning lookups scoped

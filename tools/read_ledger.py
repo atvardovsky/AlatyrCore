@@ -13,6 +13,7 @@ import sys
 import tempfile
 import time
 import unicodedata
+from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
@@ -26,6 +27,7 @@ INDEX = "index.json"
 LOCK = "index.lock"
 SCHEMA_VERSION = 1
 KIND = "alatyr-read-ledger"
+DELIVERY_BINDING = "snapshot-v1"
 MAX_FILE_BYTES = 64 * 1024 * 1024
 MAX_LEDGER_BYTES = 4 * 1024 * 1024
 MAX_ENTRIES = 4096
@@ -123,6 +125,7 @@ def _default(session_id: str) -> dict[str, Any]:
     return {
         "schema_version": SCHEMA_VERSION,
         "kind": KIND,
+        "delivery_binding": DELIVERY_BINDING,
         "session_id": session_id,
         "generation": 0,
         "entries": [],
@@ -161,7 +164,7 @@ def _validate_entry(item: Any) -> dict[str, Any]:
             raise LedgerUnavailable(f"ledger entry {field} is invalid")
     if type(item["size"]) is not int or item["size"] < 0:
         raise LedgerUnavailable("ledger entry size is invalid")
-    if item["retention"] not in RETENTION:
+    if not isinstance(item["retention"], str) or item["retention"] not in RETENTION:
         raise LedgerUnavailable("ledger entry retention is invalid")
     if type(item["generation"]) is not int or item["generation"] < 0:
         raise LedgerUnavailable("ledger entry generation is invalid")
@@ -190,7 +193,10 @@ def _validate_range_set(ranges: list[Any]) -> None:
 def _validate_ledger(value: Any, session_id: str) -> dict[str, Any]:
     if not isinstance(value, dict):
         raise LedgerUnavailable("ledger must contain an object")
-    if set(value) != {"schema_version", "kind", "session_id", "generation", "entries"}:
+    fields = {"schema_version", "kind", "session_id", "generation", "entries"}
+    legacy = set(value) == fields
+    if not legacy and (set(value) != fields | {"delivery_binding"}
+                       or value["delivery_binding"] != DELIVERY_BINDING):
         raise LedgerUnavailable("ledger has an invalid shape")
     if value.get("schema_version") != SCHEMA_VERSION or value.get("kind") != KIND:
         raise LedgerUnavailable("ledger schema or kind is unsupported")
@@ -203,6 +209,9 @@ def _validate_ledger(value: Any, session_id: str) -> dict[str, Any]:
         raise LedgerUnavailable("ledger entries are invalid")
     for entry in entries:
         _validate_entry(entry)
+        if legacy and entry["retention"] == "delivered":
+            entry["retention"] = "unknown"
+    value["delivery_binding"] = DELIVERY_BINDING
     return value
 
 
@@ -263,36 +272,63 @@ def _digest(raw: bytes) -> str:
     return "sha256:" + hashlib.sha256(raw).hexdigest()
 
 
-def _file_sha256(path: Path) -> tuple[str, int]:
-    hasher = hashlib.sha256()
-    size = 0
-    with path.open("rb") as stream:
-        while True:
-            chunk = stream.read(1024 * 1024)
-            if not chunk:
-                break
-            size += len(chunk)
-            if size > MAX_FILE_BYTES:
-                raise LedgerError(f"file exceeds {MAX_FILE_BYTES} bytes")
-            hasher.update(chunk)
-    return "sha256:" + hasher.hexdigest(), size
+def _signature(info: os.stat_result) -> tuple[int, ...]:
+    return (info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns, info.st_ctime_ns,
+            info.st_mode, info.st_nlink, getattr(info, "st_file_attributes", 0))
 
 
-def _file_id(path: Path) -> str:
-    info = path.stat()
-    inode = getattr(info, "st_ino", 0)
-    raw = f"{info.st_dev}:{inode}" if inode else os.path.normcase(str(path.resolve()))
-    return _digest(raw.encode("utf-8"))
+@dataclass(frozen=True)
+class DeliverySource:
+    path: Path
+    text: str
+    sha256: str
+    file_id: str
+    signature: tuple[int, ...]
+
+    @property
+    def size(self) -> int:
+        return self.signature[2]
+
+    def confirm(self, path: Path) -> None:
+        try:
+            if self.path == path and self.signature == _signature(path.lstat()):
+                return
+        except OSError as exc:
+            raise LedgerError("delivery source disappeared") from exc
+        raise LedgerError("delivery source changed; re-read before recording or reusing it")
 
 
-def _read_text(path: Path) -> str:
+def read_delivery_source(path: Path, *, max_bytes: int = MAX_FILE_BYTES) -> DeliverySource:
+    flags = os.O_RDONLY | getattr(os, "O_BINARY", 0) | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0)
     try:
-        text = path.read_text(encoding="utf-8")
+        path_before = path.lstat()
+        with os.fdopen(os.open(path, flags), "rb") as stream:
+            before = os.fstat(stream.fileno())
+            for info in (path_before, before):
+                if (not stat.S_ISREG(info.st_mode) or info.st_nlink != 1
+                        or getattr(info, "st_file_attributes", 0) & getattr(stat, "FILE_ATTRIBUTE_REPARSE_POINT", 0)):
+                    raise LedgerError("delivery source must be a regular file without links")
+            if _signature(path_before)[:3] != _signature(before)[:3]:
+                raise LedgerError("delivery source changed before the read")
+            if before.st_size > max_bytes:
+                raise LedgerError(f"file exceeds {max_bytes} bytes")
+            raw = stream.read(max_bytes + 1)
+            if len(raw) != before.st_size or _signature(before) != _signature(os.fstat(stream.fileno())):
+                raise LedgerError("delivery source changed during the read")
+        text = raw.decode("utf-8")
     except (OSError, UnicodeError) as exc:
         raise LedgerError("file is not readable UTF-8 text") from exc
     if "\x00" in text:
         raise LedgerError("file contains a null byte and is not text")
-    return text
+    identity = f"{before.st_dev}:{before.st_ino}" if before.st_ino else os.path.normcase(str(path.resolve()))
+    source = DeliverySource(path, text, _digest(raw), _digest(identity.encode("utf-8")), _signature(path_before))
+    source.confirm(path)
+    return source
+
+
+def _ledger_text(source: DeliverySource) -> str:
+    # Keep historical range digests in universal-newline form.
+    return source.text.replace("\r\n", "\n").replace("\r", "\n") if "\r" in source.text else source.text
 
 
 def _path_key(value: str) -> str:
@@ -545,6 +581,7 @@ def check_delivery(
     end: int | None = None,
     full: bool = False,
     max_age_seconds: int = 1800,
+    _source: DeliverySource | None = None,
 ) -> dict[str, Any]:
     session_id = _text(session_id, "session", MAX_SESSION)
     task_id = _text(task_id, "task", MAX_TASK)
@@ -557,8 +594,9 @@ def check_delivery(
         raise LedgerError("path is unavailable") from exc
     if size > MAX_FILE_BYTES:
         return _decision("too-large", logical, task_id, reusable=False, size=size)
-    text = _read_text(path)
-    total = _lines(text)
+    source = _source if _source is not None else read_delivery_source(path)
+    source.confirm(path)
+    total = _lines(_ledger_text(source))
     if total == 0:
         return _decision("unsafe", logical, task_id, reusable=False, total_lines=0)
     if full:
@@ -567,8 +605,7 @@ def check_delivery(
         raise LedgerError("range or full selection is required")
     if start < 1 or end < start or end > total:
         raise LedgerError(f"range must be within 1..{total}")
-    digest, size = _file_sha256(path)
-    file_id = _file_id(path)
+    digest, file_id = source.sha256, source.file_id
     session_dir, index, _ = _store_paths(target, session_id, create=False)
     try:
         epoch = _load_epoch(session_dir, session_id)
@@ -676,6 +713,9 @@ def record_delivery(
     full: bool = False,
     selector: str | None = None,
     words: int | None = None,
+    _source: DeliverySource | None = None,
+    _delivery_generation: int | None = None,
+    _delivered_ranges: tuple[tuple[int, int], ...] | None = None,
 ) -> dict[str, Any]:
     session_id = _text(session_id, "session", MAX_SESSION)
     task_id = _text(task_id, "task", MAX_TASK)
@@ -688,7 +728,8 @@ def record_delivery(
         raise LedgerError("path is unavailable") from exc
     if size > MAX_FILE_BYTES:
         raise LedgerError(f"file exceeds {MAX_FILE_BYTES} bytes")
-    text = _read_text(path)
+    source = _source if _source is not None else read_delivery_source(path)
+    text = _ledger_text(source)
     total = _lines(text)
     if total == 0:
         raise LedgerError("empty files are not recorded")
@@ -700,13 +741,19 @@ def record_delivery(
         raise LedgerError(f"range must be within 1..{total}")
     if words is not None and (type(words) is not int or words < 0):
         raise LedgerError("words must be a non-negative integer")
-    digest, size = _file_sha256(path)
-    file_id = _file_id(path)
+    digest, size, file_id = source.sha256, source.size, source.file_id
     session_dir, index, lock = _store_paths(target, session_id, create=True)
     with file_lock(lock):
+        source.confirm(path)
         ledger = _load(session_id, index)
         _adopt_epoch(ledger, _load_epoch(session_dir, session_id))
+        if _delivery_generation is not None and ledger["generation"] != _delivery_generation:
+            raise LedgerError("context generation advanced during delivery; re-read before recording it")
         entry = _find(ledger, _path_key(logical), file_id, task_id)
+        if _delivered_ranges is not None:
+            if (entry is None or entry["generation"] != ledger["generation"] or entry["retention"] != "delivered"
+                    or entry["file_sha256"] != digest):
+                raise LedgerError("prior partial delivery is no longer current; re-read the full selection")
         if entry is None:
             entry = _new_entry(
                 path=logical, path_key=_path_key(logical), file_id=file_id,
@@ -714,7 +761,8 @@ def record_delivery(
                 generation=ledger["generation"],
             )
             ledger["entries"].append(entry)
-        elif entry["file_sha256"] != digest:
+        elif (entry["file_sha256"] != digest or entry["retention"] != "delivered"
+              or entry["generation"] != ledger["generation"]):
             entry["ranges"] = []
             entry["file_sha256"] = digest
             entry["size"] = size
@@ -725,9 +773,10 @@ def record_delivery(
         entry["retention"] = "delivered"
         entry["generation"] = ledger["generation"]
         entry["delivered_at"] = _now()
-        entry["ranges"] = _rebuild_ranges(
-            text, _merge([*entry["ranges"], {"start_line": start, "end_line": end}])
-        )
+        added = _delivered_ranges if _delivered_ranges is not None else ((start, end),)
+        entry["ranges"] = _rebuild_ranges(text, _merge([
+            *entry["ranges"], *({"start_line": a, "end_line": b} for a, b in added),
+        ]))
         if words is not None and len(entry["ranges"]) == 1:
             entry["ranges"][0]["words"] = words
         _prune(ledger)

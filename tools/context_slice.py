@@ -5,7 +5,6 @@ from __future__ import annotations
 
 import argparse
 import ast
-import hashlib
 import json
 import re
 import stat
@@ -13,7 +12,7 @@ import sys
 from pathlib import Path
 from typing import Any
 
-from read_ledger import LedgerError, check_delivery, record_delivery
+from read_ledger import DeliverySource, LedgerError, check_delivery, read_delivery_source, record_delivery
 
 
 MAX_FILE_BYTES = 8 * 1024 * 1024
@@ -63,22 +62,6 @@ def _relative_path(target: Path, value: str) -> Path:
     if info.st_size > MAX_FILE_BYTES:
         raise SliceError(f"file exceeds {MAX_FILE_BYTES} bytes")
     return path
-
-
-def _read(path: Path) -> str:
-    try:
-        raw = path.read_bytes()
-    except OSError as exc:
-        raise SliceError(f"cannot read {path.name}: {exc}") from exc
-    if len(raw) > MAX_FILE_BYTES:
-        raise SliceError(f"file exceeds {MAX_FILE_BYTES} bytes")
-    try:
-        text = raw.decode("utf-8")
-    except UnicodeDecodeError as exc:
-        raise SliceError("file is not valid UTF-8 text") from exc
-    if "\x00" in text:
-        raise SliceError("file contains a null byte and is not text")
-    return text
 
 
 def words(text: str) -> int:
@@ -230,23 +213,19 @@ def _select(
     raise SliceError("one of --heading, --symbol, or --lines is required")
 
 
-def _digest(raw: bytes) -> str:
-    return "sha256:" + hashlib.sha256(raw).hexdigest()
-
-
 def _result(
-    path: Path,
     text: str,
     selected: dict[str, Any],
     *,
     display_path: str,
+    digest: str,
 ) -> dict[str, Any]:
     content = selected["content"]
     return {
         "schema_version": 1,
         "kind": "context-slice",
         "path": display_path,
-        "sha256": _digest(text.encode("utf-8")),
+        "sha256": digest,
         "selection": selected["selection"],
         "start_line": selected["start_line"],
         "end_line": selected["end_line"],
@@ -258,7 +237,8 @@ def _result(
     }
 
 
-def _print_list(path: Path, text: str, display_path: str) -> None:
+def _print_list(path: Path, source: DeliverySource, display_path: str) -> None:
+    text = source.text
     if path.suffix.lower() in {".md", ".markdown"}:
         entries = markdown_sections(text)
         rows = [
@@ -276,7 +256,7 @@ def _print_list(path: Path, text: str, display_path: str) -> None:
     else:
         raise SliceError("list supports Markdown and Python files")
     print(f"path: {display_path}")
-    print(f"sha256: {_digest(text.encode('utf-8'))}")
+    print(f"sha256: {source.sha256}")
     print(f"total_words: {words(text)}")
     print(header)
     for row in rows[:MAX_LIST_ENTRIES]:
@@ -306,7 +286,8 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
-def _ledger_decision(target: Path, args: argparse.Namespace, result: dict[str, Any]) -> dict[str, Any] | None:
+def _ledger_decision(target: Path, args: argparse.Namespace, result: dict[str, Any],
+                     source: DeliverySource) -> dict[str, Any] | None:
     if not args.reuse:
         return None
     if not args.session or not args.task:
@@ -320,13 +301,15 @@ def _ledger_decision(target: Path, args: argparse.Namespace, result: dict[str, A
             start=result["start_line"],
             end=result["end_line"],
             max_age_seconds=args.max_age_seconds,
+            _source=source,
         )
     except LedgerError as exc:
         print(f"WARN: read ledger: {exc}", file=sys.stderr)
         return {"state": "unavailable", "reusable": False, "reason": str(exc)}
 
 
-def _record_delivery(target: Path, args: argparse.Namespace, result: dict[str, Any]) -> None:
+def _record_delivery(target: Path, args: argparse.Namespace, result: dict[str, Any],
+                     source: DeliverySource, decision: dict[str, Any]) -> None:
     if not args.session or not args.task:
         return
     try:
@@ -338,7 +321,9 @@ def _record_delivery(target: Path, args: argparse.Namespace, result: dict[str, A
             start=result["start_line"],
             end=result["end_line"],
             selector=result["selection"],
-            words=result["words"],
+            _source=source,
+            _delivery_generation=decision.get("epoch", decision.get("generation")),
+            _delivered_ranges=tuple(map(tuple, decision["missing_ranges"])) if decision["state"] == "partial" else None,
         )
     except LedgerError as exc:
         print(f"WARN: read ledger: {exc}", file=sys.stderr)
@@ -373,28 +358,30 @@ def main() -> int:
         target = _target(str(args.target))
         if args.action == "list":
             path = _relative_path(target, args.path)
-            text = _read(path)
-            _print_list(path, text, args.path)
+            source = read_delivery_source(path, max_bytes=MAX_FILE_BYTES)
+            _print_list(path, source, args.path)
             return 0
         if args.max_words < 1 or args.max_words > MAX_WORDS:
             raise SliceError(f"--max-words must be from 1 to {MAX_WORDS}")
         if args.max_age_seconds < 0:
             raise SliceError("--max-age-seconds must be a non-negative integer")
         path = _relative_path(target, args.path)
-        text = _read(path)
+        source = read_delivery_source(path, max_bytes=MAX_FILE_BYTES)
+        text = source.text
         selected = _select(
             text,
             heading=args.heading,
             symbol=args.symbol,
             line_range=args.lines,
         )
-        result = _result(path, text, selected, display_path=args.path)
+        result = _result(text, selected, display_path=args.path, digest=source.sha256)
         if result["words"] > args.max_words:
             raise SliceError(
                 f"slice is {result['words']} words (limit {args.max_words}); "
                 "narrow --heading, --symbol, or --lines"
             )
-        decision = _ledger_decision(target, args, result)
+        decision = _ledger_decision(target, args, result, source)
+        source.confirm(path)
         if decision is not None and decision["state"] == "reused":
             if args.json:
                 print(
@@ -439,7 +426,7 @@ def main() -> int:
                 print("---")
                 for item in missing:
                     sys.stdout.write(item["content"])
-            _record_delivery(target, args, result)
+            _record_delivery(target, args, result, source, decision)
             return 0
         if args.json:
             print(json.dumps(result, indent=2) + "\n", end="")
@@ -461,9 +448,9 @@ def main() -> int:
             if not result["content"].endswith("\n"):
                 sys.stdout.write("\n")
         if decision is not None and decision["state"] not in {"unavailable", "unsafe", "too-large"}:
-            _record_delivery(target, args, result)
+            _record_delivery(target, args, result, source, decision)
         return 0
-    except (OSError, SliceError) as exc:
+    except (OSError, SliceError, LedgerError) as exc:
         print(f"FAIL: context slice: {exc}", file=sys.stderr)
         return 1
 

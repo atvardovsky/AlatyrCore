@@ -800,7 +800,7 @@ class ContextPlanningTests(unittest.TestCase):
         ]
         output = Path(self.directory.name) / "plan.json"
         success = subprocess.run(
-            [*command, "--output", str(output)],
+            [*command, "--compact", "--output", str(output)],
             check=False,
             text=True,
             stdout=subprocess.PIPE,
@@ -816,10 +816,27 @@ class ContextPlanningTests(unittest.TestCase):
         )
 
         self.assertEqual(success.returncode, 0, success.stderr)
-        self.assertEqual(json.loads(output.read_text())["status"], "ready")
+        full = json.loads(output.read_bytes())
+        compact = json.loads(success.stdout)
+        self.assertEqual(full["status"], "ready")
+        self.assertFalse(compact["executable_packet"])
+        self.assertFalse(compact["authorization_granted"])
+        self.assertEqual(compact["source_report"]["sha256"], "sha256:" + hashlib.sha256(output.read_bytes()).hexdigest())
+        self.assertEqual(compact["obligation_preview"], full["context_packet"].get("required_obligations", {}))
         self.assertEqual(blocked.returncode, 2)
         self.assertFalse(blocked_path.exists())
         self.assertEqual(json.loads(blocked.stdout)["errors"][0]["code"], "OUTPUT_INSIDE_TARGET")
+
+    def test_compact_plan_discloses_omitted_mandatory_obligations(self):
+        from context_plan_view import compact_plan_view
+
+        plan = plan_target_context(self.request())
+        ids = [f"RULE-{index}" for index in range(19)]
+        plan["context_packet"]["required_obligations"] = {"owner_rule_ids": ids}
+        compact = compact_plan_view(plan)
+        self.assertEqual(compact["obligation_preview"]["owner_rule_ids"], ids[:16])
+        self.assertEqual(compact["omitted_obligation_count"], 3)
+        self.assertFalse(compact["executable_packet"])
 
     def test_absolute_and_parent_paths_are_rejected_cross_platform(self) -> None:
         for changed_path in ["../outside.py", r"C:\outside.py", "/outside.py"]:

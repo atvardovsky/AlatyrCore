@@ -115,6 +115,12 @@ class SessionContextTests(unittest.TestCase):
                 result = json.loads(changed.stdout)
                 self.assertFalse(result["workspace_control_matches"])
                 self.assertEqual(result["changed_paths"], [])
+                self.assertEqual(result["resume_actions"], {
+                    "content": "confirm-retained-text-or-reload",
+                    "workspace": "review-and-rebind",
+                    "host_retention": "not-verified",
+                })
+                self.assertFalse(result["authorization_granted"])
                 self.assertEqual(self.baseline()["inputs"], before["inputs"])
                 self.assertEqual(self.command("check", "--expected", before["fingerprint"]).returncode, 1)
         self.assertEqual(json.loads(saved.read_text()), before)
@@ -185,6 +191,7 @@ class SessionContextTests(unittest.TestCase):
         result = self.command("check", "--baseline", str(self.save_baseline(absent)))
         self.assertEqual(result.returncode, 1)
         self.assertEqual(json.loads(result.stdout)["changed_paths"], ["AI_ASSISTANTS.md"])
+        self.assertEqual(json.loads(result.stdout)["resume_actions"]["content"], "reconcile-changed-sources")
         (self.target / "AI_ASSISTANTS.md").unlink()
         result = self.command("check", "--baseline", str(self.save_baseline(present)))
         self.assertEqual(result.returncode, 1)

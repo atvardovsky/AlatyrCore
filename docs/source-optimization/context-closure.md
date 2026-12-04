@@ -71,6 +71,12 @@ owner, gate, or evidence record to satisfy a size target.
 
 ## Update As A Context Boundary
 
+A session-context check reports content and workspace recovery actions
+separately. Equal source bytes still require known host retention; a changed
+Git control binding requires review before mutation. Slice receipts bind the
+bytes delivered, not a later file read. Legacy unbound receipts require
+redelivery; a partial delivery cannot restore ranges lost to compaction.
+
 A framework update may restart the host, reload instructions, compact the
 session, or change the provider cache. Treat it as a boundary:
 

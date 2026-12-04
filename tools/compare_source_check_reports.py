@@ -5,6 +5,8 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
+import re
 import sys
 from pathlib import Path
 from typing import Any
@@ -51,6 +53,41 @@ def source_label(report: dict[str, Any]) -> str:
     return f"{commit}@{str(manifest)[:12]} dirty={dirty}"
 
 
+def _same_source(base: dict, candidate: dict) -> bool:
+    sources = base.get("source"), candidate.get("source")
+    if not all(isinstance(source, dict) for source in sources) or source_label(base) != source_label(candidate):
+        return False
+    before, after = sources
+    if before.get("manifest_sha256") != after.get("manifest_sha256"):
+        return False
+    snapshots = before.get("source_snapshot_sha256"), after.get("source_snapshot_sha256")
+    if any(value is not None for value in snapshots):
+        return (isinstance(snapshots[0], str)
+                and re.fullmatch(r"sha256:[0-9a-f]{64}", snapshots[0]) is not None
+                and snapshots[0] == snapshots[1])
+    return all(source.get("source_tree_dirty") is False and source.get("source_commit")
+               and source.get("manifest_sha256") for source in sources)
+
+
+def _schedule_hotspots(report: dict) -> str:
+    rows = []
+    for check in report.get("checks", []):
+        if not isinstance(check, dict) or not isinstance(check.get("id"), str):
+            continue
+        queued, duration = check.get("queued_seconds"), check.get("duration_seconds")
+        if all(type(value) in (int, float) and 0 <= value <= 1e9 and math.isfinite(value)
+               for value in (queued, duration)):
+            rows.append((queued, duration, check["id"]))
+    return ", ".join(f"{key} {queued:.3f}s wait/{duration:.3f}s run"
+                     for queued, duration, key in sorted(rows, reverse=True)[:3]) or "unavailable"
+
+
+def _resolved_jobs(report: dict) -> str:
+    timing_data = report.get("timing")
+    jobs = timing_data.get("resolved_jobs") if isinstance(timing_data, dict) else None
+    return str(jobs) if type(jobs) is int and jobs > 0 else "unknown"
+
+
 def render_comparison(base: dict[str, Any], candidate: dict[str, Any]) -> str:
     base_checks = len(base.get("checks", []))
     candidate_checks = len(candidate.get("checks", []))
@@ -74,10 +111,16 @@ def render_comparison(base: dict[str, Any], candidate: dict[str, Any]) -> str:
             f"({candidate_sum - base_sum:+.3f})"
         ),
     ]
-    if source_label(base) == source_label(candidate):
+    if _same_source(base, candidate):
         lines.append("Comparability: same source identity")
     else:
-        lines.append("Comparability: different source identity; timing deltas are advisory")
+        lines.append("Comparability: source identity differs or is unproven; timing deltas are advisory")
+    lines.extend([
+        f"Resolved jobs: {_resolved_jobs(base)} -> {_resolved_jobs(candidate)}",
+        f"Base longest waits: {_schedule_hotspots(base)}",
+        f"Candidate longest waits: {_schedule_hotspots(candidate)}",
+        "Wait includes dependencies and capacity; compare on the same host and check inventory.",
+    ])
     return "\n".join(lines) + "\n"
 
 

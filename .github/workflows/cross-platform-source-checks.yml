@@ -134,6 +134,9 @@ jobs:
           tests.test_active_task_evidence
           tests.test_target_validation_support
           tests.test_session_context
+          tests.test_context_slice
+          tests.test_read_ledger
+          tests.test_retained_evidence
           tests.test_knowledge_freshness
           tests.test_worktree_continuity
           tests.test_collaboration_observations

@@ -87,22 +87,22 @@ def main() -> int:
             result, ensure_ascii=True, separators=(",", ":"), sort_keys=True
         ).encode("utf-8")
         result["plan_digest"] = "sha256:" + hashlib.sha256(canonical).hexdigest()
-    rendered = json.dumps(result, indent=2, ensure_ascii=True, sort_keys=True) + "\n"
     source_report = None
     if args.output and result.get("status") != "invalid-request":
         try:
+            rendered = (json.dumps(result, indent=2, ensure_ascii=True, sort_keys=True) + "\n").encode("utf-8")
             args.output.parent.mkdir(parents=True, exist_ok=True)
-            args.output.write_bytes(rendered.encode("utf-8"))
-            source_report = {"path": args.output.as_posix(), "sha256": "sha256:" + hashlib.sha256(rendered.encode("utf-8")).hexdigest()}
+            args.output.write_bytes(rendered)
+            source_report = {"path": args.output.as_posix(), "sha256": "sha256:" + hashlib.sha256(rendered).hexdigest()}
         except OSError as exc:
             print(f"FAIL: cannot write context plan: {exc}", file=sys.stderr)
             return 1
     if args.compact:
         from context_plan_view import compact_plan_view
 
-        print(json.dumps(compact_plan_view(result, source_report=source_report), indent=2, ensure_ascii=True, sort_keys=True))
+        print(json.dumps(compact_plan_view(result, source_report=source_report), indent=2, ensure_ascii=True))
     elif not args.output or result.get("status") == "invalid-request":
-        print(rendered, end="")
+        print(json.dumps(result, indent=2, ensure_ascii=True, sort_keys=True))
     return 0 if result.get("status") == "ready" else 2
 
 

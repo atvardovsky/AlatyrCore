@@ -50,6 +50,20 @@ class SourceCheckReportComparisonTests(unittest.TestCase):
         self.assertIn("Wall seconds: 10.000 -> 7.500 (-2.500)", text)
         self.assertIn("Comparability: same source identity", text)
 
+    def test_dirty_reports_need_exact_snapshot_and_report_wait_separately(self) -> None:
+        before, after = report(10.0), report(8.0)
+        before["source"].update(source_tree_dirty=True, source_snapshot_sha256="sha256:" + "1" * 64)
+        after["source"].update(source_tree_dirty=True, source_snapshot_sha256="sha256:" + "2" * 64)
+        before["timing"]["resolved_jobs"] = 5
+        after["timing"]["resolved_jobs"] = 6
+        after["checks"][0].update(queued_seconds=4.0, duration_seconds=2.0)
+        text = render_comparison(before, after)
+        self.assertIn("source identity differs or is unproven", text)
+        self.assertIn("Resolved jobs: 5 -> 6", text)
+        self.assertIn("example 4.000s wait/2.000s run", text)
+        after["source"]["source_snapshot_sha256"] = before["source"]["source_snapshot_sha256"]
+        self.assertIn("Comparability: same source identity", render_comparison(before, after))
+
 
 if __name__ == "__main__":
     unittest.main()

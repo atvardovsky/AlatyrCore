@@ -1,11 +1,16 @@
 from __future__ import annotations
 
+import contextlib
+import hashlib
+import io
 import json
+import os
 import subprocess
 import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -92,6 +97,77 @@ class ContextSliceTests(unittest.TestCase):
             text=True,
             check=False,
         )
+
+    def reuse_slice(self, lines, session="snapshot"):
+        argv = ["context_slice", "--target", str(self.target), "read", "--path", "docs/guide.md",
+                "--lines", lines, "--session", session, "--task", "fixture", "--reuse", "--json"]
+        output, error = io.StringIO(), io.StringIO()
+        with patch.object(sys, "argv", argv), contextlib.redirect_stdout(output), contextlib.redirect_stderr(error):
+            self.assertEqual(context_slice.main(), 0, error.getvalue())
+        return json.loads(output.getvalue()), error.getvalue()
+
+    def test_receipt_uses_one_exact_snapshot_on_delivery_and_reuse(self):
+        raw = b"# Guide\r\n\r\nFirst line\r\n"
+        (self.target / "docs/guide.md").write_bytes(raw)
+        with patch.object(context_slice, "read_delivery_source", wraps=read_ledger.read_delivery_source) as read, \
+                patch.object(read_ledger, "read_delivery_source", side_effect=AssertionError("unexpected body reread")):
+            first, _ = self.reuse_slice("3:3")
+            repeat, _ = self.reuse_slice("3:3")
+        self.assertEqual(read.call_count, 2)
+        self.assertEqual(first["content"], "First line\r\n")
+        self.assertEqual(repeat["decision"]["file_sha256"], "sha256:" + hashlib.sha256(raw).hexdigest())
+        self.assertIsNone(repeat["content"])
+
+    def test_change_between_output_and_record_cannot_mark_new_text_delivered(self):
+        path = self.target / "docs/guide.md"
+        original = context_slice._record_delivery
+        for detectable in (True, False):
+            with self.subTest(detectable=detectable):
+                path.write_bytes(b"# Guide\nold instruction\n")
+                session = f"concurrent-save-{detectable}"
+
+                def concurrent_save(*args, **kwargs):
+                    before = path.stat()
+                    path.write_bytes(b"# Guide\nnew instruction\n")
+                    if detectable:
+                        os.utime(path, ns=(before.st_atime_ns, before.st_mtime_ns + 2_000_000_000))
+                        original(*args, **kwargs)
+                    else:
+                        with patch.object(read_ledger.DeliverySource, "confirm", autospec=True):
+                            original(*args, **kwargs)
+
+                with patch.object(context_slice, "_record_delivery", side_effect=concurrent_save):
+                    first, warning = self.reuse_slice("2:2", session)
+                self.assertEqual(first["content"], "old instruction\n")
+                self.assertEqual("delivery source changed" in warning, detectable)
+                fresh, _ = self.reuse_slice("2:2", session)
+                self.assertEqual(fresh["content"], "new instruction\n")
+
+    def test_partial_delivery_cannot_revive_compacted_ranges(self):
+        self.reuse_slice("1:2")
+        original = context_slice._record_delivery
+        def compact_between_output_and_record(*args, **kwargs):
+            read_ledger.compact_session(self.target, session_id="snapshot")
+            original(*args, **kwargs)
+        with patch.object(context_slice, "_record_delivery", side_effect=compact_between_output_and_record):
+            partial, warning = self.reuse_slice("1:3")
+        self.assertEqual(partial["decision"]["state"], "partial")
+        self.assertIn("generation advanced", warning)
+        narrow, _ = self.reuse_slice("3:3")
+        self.assertIn("Intro text.", narrow["content"])
+        wider, _ = self.reuse_slice("1:3")
+        self.assertEqual(wider["decision"]["missing_ranges"], [[1, 2]])
+
+    def test_legacy_receipts_are_redelivered_without_losing_unrelated_epoch(self):
+        self.reuse_slice("1:3")
+        _, index, _ = read_ledger._store_paths(self.target, "snapshot", create=False)
+        saved = json.loads(index.read_bytes())
+        del saved["delivery_binding"]
+        index.write_text(json.dumps(saved), encoding="utf-8")
+        result, _ = self.reuse_slice("2:3")
+        self.assertIn("Intro text.", result["content"])
+        wider, _ = self.reuse_slice("1:3")
+        self.assertEqual(wider["decision"]["missing_ranges"], [[1, 1]])
 
     def test_list_ignores_fenced_headings(self) -> None:
         result = self.cli("list", "--path", "docs/guide.md")

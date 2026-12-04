@@ -29,6 +29,8 @@ def compact_plan_view(plan: dict[str, Any], *, source_report: dict | None = None
     ordered = sorted(items, key=lambda row: (row["id"] not in mandatory, row["id"]))
     shown = ordered[:16]
     impact = plan.get("impact") or {}
+    obligations = packet.get("required_obligations", {})
+    obligation_preview = {key: list(ids[:16]) for key, ids in obligations.items()}
     result = {
         "schema_version": 1, "view_kind": "compact-target-context-plan",
         "status": plan["status"], "read_only": True,
@@ -37,11 +39,13 @@ def compact_plan_view(plan: dict[str, Any], *, source_report: dict | None = None
         "upgrade_required": plan.get("upgrade_required", False),
         "errors": [_diagnostic(row) for row in plan.get("errors", [])],
         "required_actions": plan.get("required_actions", []),
+        "unresolved_relationship_count": len(impact.get("unresolved_relationships", [])),
+        "obligation_preview": obligation_preview,
+        "omitted_obligation_count": sum(len(ids) - len(obligation_preview[key]) for key, ids in obligations.items()),
         "selected_item_count": len(items), "mandatory_item_count": len(mandatory),
         "selected_items": [{key: row[key] for key in ("id", "path", "content_digest")} for row in shown],
         "omitted_item_count": len(items) - len(shown),
         "omitted_mandatory_count": len(mandatory - {row["id"] for row in shown}),
-        "unresolved_relationship_count": len(impact.get("unresolved_relationships", [])),
         "budget": packet.get("budget"),
         "detail_recovery": "Read the bound full report." if source_report else "Rerun this read-only command without --compact for complete diagnostics and context references.",
         "limitation": "Navigation only. Load the complete plan and required sources before acting; omitted details, missing host telemetry and unresolved relationships are not cleared.",
