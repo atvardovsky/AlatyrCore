@@ -71,7 +71,8 @@ def read_regular(view, name: str, *, limit=MAX_ARTIFACT_BYTES) -> bytes:
             chunks.append(chunk); remaining -= len(chunk)
         fresh = b"".join(chunks)
         final_descriptor = os.fstat(fd)
-        if (final_descriptor.st_size, final_descriptor.st_mtime_ns, final_descriptor.st_ctime_ns, final_descriptor.st_nlink) != (before.st_size, before.st_mtime_ns, before.st_ctime_ns, 1):
+        # Windows path and descriptor views can report different timestamps.
+        if (final_descriptor.st_size, final_descriptor.st_mtime_ns, final_descriptor.st_ctime_ns, final_descriptor.st_nlink) != (opened.st_size, opened.st_mtime_ns, opened.st_ctime_ns, opened.st_nlink):
             raise ValueError("retained descriptor changed during read")
     finally:
         os.close(fd)

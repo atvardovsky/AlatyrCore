@@ -5,6 +5,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+from types import SimpleNamespace
 import sys
 import tempfile
 import unittest
@@ -12,7 +13,7 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
 from target_adapter_validation.context import TargetRepositoryView
-from retained_evidence import RetentionIndex, historical_artifact
+from retained_evidence import RetentionIndex, historical_artifact, read_regular
 
 
 class RetainedEvidenceTests(unittest.TestCase):
@@ -96,6 +97,24 @@ class RetainedEvidenceTests(unittest.TestCase):
         os.utime(path, ns=(before.st_atime_ns, before.st_mtime_ns))
         with self.assertRaises(ValueError):
             index.read(self.old, self.data["entries"][0]["sha256"], purpose="historical-witness")
+
+    def test_descriptor_timestamps_are_compared_to_the_same_metadata_source(self):
+        real = os.fstat
+        def descriptor_stat(fd):
+            result = real(fd)
+            fields = ("st_dev", "st_ino", "st_size", "st_nlink", "st_mtime_ns", "st_ctime_ns")
+            cached = {field: getattr(result, field) for field in fields}
+            cached["st_ctime_ns"] += 1
+            return SimpleNamespace(**cached)
+        class DescriptorView:
+            fstat = staticmethod(descriptor_stat)
+
+            def __getattr__(self, name):
+                return getattr(os, name)
+
+        with patch("retained_evidence.os", DescriptorView()):
+            self.assertEqual(read_regular(TargetRepositoryView(self.root), self.saved),
+                             (self.root / self.saved).read_bytes())
 
     def test_alias_collision_duplicate_chain_and_unsafe_paths_fail(self):
         original = json.loads(json.dumps(self.data))
