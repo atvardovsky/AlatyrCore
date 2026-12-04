@@ -76,12 +76,12 @@ class ContextSliceTests(unittest.TestCase):
     def setUp(self) -> None:
         self.temporary = tempfile.TemporaryDirectory()
         self.addCleanup(self.temporary.cleanup)
-        self.target = Path(self.temporary.name) / "target"
+        self.target = Path(self.temporary.name).resolve() / "target"
         (self.target / "docs").mkdir(parents=True)
         (self.target / "src").mkdir()
-        (self.target / "docs/guide.md").write_text(GUIDE, encoding="utf-8")
-        (self.target / "src/sample.py").write_text(SAMPLE, encoding="utf-8")
-        (self.target / "src/duplicate.py").write_text(DUPLICATE, encoding="utf-8")
+        (self.target / "docs/guide.md").write_bytes(GUIDE.encode("utf-8"))
+        (self.target / "src/sample.py").write_bytes(SAMPLE.encode("utf-8"))
+        (self.target / "src/duplicate.py").write_bytes(DUPLICATE.encode("utf-8"))
 
     def cli(self, *arguments: str):
         return subprocess.run(

@@ -20,7 +20,7 @@ class ReadLedgerTests(unittest.TestCase):
     def setUp(self) -> None:
         self.temporary = tempfile.TemporaryDirectory()
         self.addCleanup(self.temporary.cleanup)
-        self.target = Path(self.temporary.name) / "target"
+        self.target = Path(self.temporary.name).resolve() / "target"
         self.target.mkdir()
         (self.target / "a.txt").write_text("one\ntwo\nthree\nfour\n", encoding="utf-8")
         (self.target / "b.txt").write_text("b1\nb2\n", encoding="utf-8")

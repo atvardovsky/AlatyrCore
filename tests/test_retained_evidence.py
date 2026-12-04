@@ -20,7 +20,7 @@ class RetainedEvidenceTests(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
-        self.root = Path(self.tmp.name)
+        self.root = Path(self.tmp.name).resolve()
         self.old = ".ai/assistant/approvals/old.json"
         self.saved = ".ai/assistant/approvals/archive/2026-10/old.json"
         self.write(self.saved, b'{"approval_id":"old","status":"blocked"}\r\n')
@@ -239,7 +239,7 @@ class RetainedEvidenceTests(unittest.TestCase):
         from render_change_package_index import expected_outputs
         from target_adapter_validation.preflight_packages import validate_package_prerequisites
         with tempfile.TemporaryDirectory() as directory:
-            root = Path(directory)
+            root = Path(directory).resolve()
             path, data = valid_package_fixture(root)
             original = path.relative_to(root).as_posix()
             # The original producer's status determines storage; it is never rewritten.
