@@ -222,9 +222,9 @@ run receipts, source-bound candidate/environment inputs and original action
 digest. Running, failed, stale or foreign prerequisites block matched external
 actions, not inspection. See [terminal prerequisites](../docs/assistant-lifecycle-hooks.md#terminal-prerequisites).
 
-`lifecycle-checkpoint --target <target> guard-status` reports actual policy state;
-doctor/status also expose `guard_activation`. These distinguish disabled and
-procedural/observe delivery from configured checkpoints, never prove interception.
+`guard-status`, doctor/status: `guard_activation`, not proof of interception.
+[Runtime review](../docs/assistant-lifecycle-hooks.md#active-runtime-review)
+checks the selected client and worker limits without launching work.
 
 Opt-in `lifecycle-checkpoint --target <target> run-validation -- <exact argv>`
 reads the usual session/action JSON from stdin. The action must select adopted

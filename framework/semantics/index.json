@@ -67,7 +67,7 @@
         "alatyr:mode-does-not-grant-authority@1"
       ],
       "canonical_owner_digests": {
-        "alatyr:bounded-delegation@1": "sha256:3d12f6ab8b5ca01918a11fa178becf68e06fa1541d5daa602e2a97d41daa381f",
+        "alatyr:bounded-delegation@1": "sha256:c5dfe19337f471768b03c298929f6f0555ae7c51ca83f16627ac46ec7ae0cac3",
         "alatyr:mode-does-not-grant-authority@1": "sha256:dc1b84f72ca465f735d51ee5de02d3c26fd8054688556b4f11c1663eddc239da"
       },
       "content_digest": "sha256:daee94942f232bf7d1ba8cc9920f7730a57da61d4978d30961ba58a63628274d"

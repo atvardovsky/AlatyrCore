@@ -384,8 +384,8 @@
       "owner_refs": [
         "ALATYR-CONTEXT-001"
       ],
-      "estimated_words": 560,
-      "content_digest": "sha256:8bdd1ceec5ae2a373994a9d4c855229ad72ba097f0db042e5d4551309a593ccd"
+      "estimated_words": 627,
+      "content_digest": "sha256:12cf15be666bc6f52109348aa42f8f80d154828ccdcf14caab8bc293876af6cf"
     },
     {
       "id": "assistant.content.flows-logical-integrity-review-flow-md",
@@ -550,8 +550,8 @@
       "owner_refs": [
         "ALATYR-CONTEXT-001"
       ],
-      "estimated_words": 344,
-      "content_digest": "sha256:1973c2d40b7812fcffdc2de2c2a20934edec774d384a3ae6b826dc28f400640f"
+      "estimated_words": 354,
+      "content_digest": "sha256:98727d7047b869156265a3fb146e1560f7833d09b037012a86491263c6469dc5"
     },
     {
       "id": "assistant.content.flows-session-presence-flow-md",
@@ -618,8 +618,8 @@
         "ALATYR-CONTEXT-001",
         "ALATYR-DELEGATION-001"
       ],
-      "estimated_words": 1500,
-      "content_digest": "sha256:4fd62ac638b5b7a54ef722ef9a331d63ab7d8652d7295264b763794c7b342267"
+      "estimated_words": 1523,
+      "content_digest": "sha256:0bc4f968b3afdb9f788d0fec20e22151c94a54d3cb91cab8e951f9b4c21fd80d"
     },
     {
       "id": "assistant.content.flows-support-generation-flow-md",

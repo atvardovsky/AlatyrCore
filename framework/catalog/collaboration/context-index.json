@@ -65,8 +65,8 @@
       "owner_refs": [
         "ALATYR-DELEGATION-001"
       ],
-      "estimated_words": 4166,
-      "content_digest": "sha256:3d12f6ab8b5ca01918a11fa178becf68e06fa1541d5daa602e2a97d41daa381f"
+      "estimated_words": 4149,
+      "content_digest": "sha256:c5dfe19337f471768b03c298929f6f0555ae7c51ca83f16627ac46ec7ae0cac3"
     },
     {
       "id": "framework.collaboration.task-decomposition-md",

@@ -100,12 +100,16 @@ def load_manifest_object(path: Path) -> dict[str, Any]:
 
 
 def parse_manifest(path: Path) -> ManifestData:
+    return parse_manifest_text(path.read_text(encoding="utf-8"))
+
+
+def parse_manifest_text(text: str) -> ManifestData:
     containers: set[PathKey] = set()
     scalars: dict[PathKey, Scalar] = {}
     lists: dict[PathKey, list[Scalar]] = {}
     failures: list[str] = []
     try:
-        root = safe_compose(path.read_text(encoding="utf-8"))
+        root = safe_compose(text)
     except yaml.YAMLError as exc:
         mark = getattr(exc, "problem_mark", None)
         location = f"line {mark.line + 1}: " if mark is not None else ""

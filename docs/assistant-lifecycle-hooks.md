@@ -302,6 +302,52 @@ Host errors/timeouts may fail open, and other matching hooks may run concurrentl
 Keep native permissions, procedural authorization and canonical acceptance gates.
 No command here runs project tests, edits code, commits, pushes or restarts work.
 
+## Active Runtime Review
+
+Run the installed delegate's `lifecycle-checkpoint runtime-review --phase
+inspect|modify|dispatch|progress` at the selected boundary, with JSON on
+stdin. This uses the current target manifest, selected capability and exact
+observed instruction entry. It does not scan the repository, inspect a client
+database, launch a model, read a transcript, or change configuration. Review
+source/tooling freshness separately through the normal session-context route.
+
+- All phases use `runtime`: `surface`, `runtime_variant`, `client_version`,
+  `provider`, `model`, `session_id`, absolute target `cwd`, `entry_sha256`
+  (actual loaded bytes, not a hash guessed from disk), and `observed_at`
+  (Unix seconds, at most 60 seconds old). A generic fallback does not verify
+  OpenCode or any other named client. OpenCode desktop, terminal, and plugin
+  variants need their own observed evidence; do not infer it from server logs
+  alone or from the model name.
+- `dispatch` adds `plan`: `attempt_id`, `issued_at` (Unix seconds), `question`,
+  `obligation_ids`, `observation_ref` (`path` and `sha256` of reviewed host
+  checkpoint and counter evidence), `context_path`, `context_sha256`, `max_context_words`,
+  and `limits`. The exact UTF-8 payload starts with one JSON line containing
+  `mode: "inspect-only"`, `question` and `obligation_ids`; the scoped prompt,
+  visible bootstrap and selected evidence follow it. Send only these frozen
+  bytes to the worker in the verified transport. The maximums for a monitored
+  slice are 64 `tool_calls`, 900 `elapsed_seconds`, 180 `no_progress_seconds`
+  and 262144 cumulative `input_tokens`; select tighter limits where practical.
+- `progress` repeats the original `plan`, supplies `admission_sha256` from
+  dispatch and `previous_checkpoint` (null only at the first observation;
+  otherwise copy the last result's `checkpoint` unchanged). Supply `observation`: `worker_id`,
+  `parent_session_id`, `attempt_id`, `observed_at`, cumulative `tool_calls`,
+  `uncached_input_tokens`, `cache_read_tokens`, and the ordered `progress`
+  list. Unavailable counters are not zero. Each progress entry binds an
+  assigned `obligation_id`, its `first_observed_at`, target-relative `path`
+  and `sha256` of distinct evidence. Keep the first observation and original
+  admission across checks. Mere tool activity or renewed timestamps are not
+  progress. Provider-specific usage reporting must include all input, counted
+  once per call, before normalizing it to these fields. Keep the checkpoint in
+  the primary's existing task evidence, not a new running service or ledger.
+
+Exit 1 is a procedural hold or return-to-primary, not a native cancellation.
+Exit 0 is not authority, proof of model quality or evidence acceptance. If a
+client cannot provide bounded checkpoints and fresh counters, keep the work
+primary-owned or report a blocked executor preference. Budget stops never
+drop mandatory context, erase obligations, refill retries, or relax canonical
+validation. No credentials, full traces or provider requests are needed by
+this helper.
+
 ## Performance And Evidence
 
 Disabled delivery reads only the optional bounded policy; it does not read tasks

@@ -1,9 +1,9 @@
 {
   "bootstrap": {
-    "bytes": 11098,
-    "characters": 11098,
+    "bytes": 11090,
+    "characters": 11090,
     "declared_files": 2,
-    "estimated_tokens_4_chars": 2775,
+    "estimated_tokens_4_chars": 2773,
     "missing_paths": [],
     "portable_paths": [],
     "portable_words": 0,
@@ -16,9 +16,9 @@
       "AGENTS.md",
       ".ai/assistant/bootstrap-index.json"
     ],
-    "target_words": 828,
+    "target_words": 820,
     "unresolved_references": [],
-    "words": 828
+    "words": 820
   },
   "budgets": {
     "bootstrap": {
@@ -102,10 +102,10 @@
       "characters": 29410,
       "declared_files": 9,
       "end_to_end": {
-        "bytes": 46766,
-        "characters": 46766,
+        "bytes": 46758,
+        "characters": 46758,
         "declared_files": 13,
-        "estimated_tokens_4_chars": 11692,
+        "estimated_tokens_4_chars": 11690,
         "missing_paths": [],
         "portable_paths": [
           ".ai/framework/architecture-knowledge.md"
@@ -139,11 +139,11 @@
           ".ai/assistant/flows/architecture-assistance.flow.md",
           ".ai/assistant/templates/architecture-discussion-result.md"
         ],
-        "target_words": 3196,
+        "target_words": 3188,
         "unresolved_references": [
           "{TARGET_DOC_SOURCE_OF_TRUTH}"
         ],
-        "words": 4614
+        "words": 4606
       },
       "estimated_tokens_4_chars": 7353,
       "expected_budget_state": "compact",
@@ -185,10 +185,10 @@
       "characters": 60517,
       "declared_files": 14,
       "end_to_end": {
-        "bytes": 77873,
-        "characters": 77873,
+        "bytes": 77865,
+        "characters": 77865,
         "declared_files": 18,
-        "estimated_tokens_4_chars": 19469,
+        "estimated_tokens_4_chars": 19467,
         "missing_paths": [],
         "portable_paths": [
           ".ai/framework/architecture-knowledge.md",
@@ -232,11 +232,11 @@
           ".ai/assistant/change-packages/index.json",
           ".ai/assistant/flows/change-package.flow.md"
         ],
-        "target_words": 4643,
+        "target_words": 4635,
         "unresolved_references": [
           "{TARGET_ARCHITECTURE_SOURCE_OF_TRUTH}"
         ],
-        "words": 8384
+        "words": 8376
       },
       "estimated_tokens_4_chars": 15130,
       "expected_budget_state": "expansion-receipt-required",
@@ -288,10 +288,10 @@
       "characters": 38823,
       "declared_files": 12,
       "end_to_end": {
-        "bytes": 56179,
-        "characters": 56179,
+        "bytes": 56171,
+        "characters": 56171,
         "declared_files": 16,
-        "estimated_tokens_4_chars": 14045,
+        "estimated_tokens_4_chars": 14043,
         "missing_paths": [],
         "portable_paths": [],
         "portable_words": 0,
@@ -330,11 +330,11 @@
           ".ai/assistant/workers/role-catalog.json",
           ".ai/assistant/prompts/worker-orchestration.md"
         ],
-        "target_words": 4473,
+        "target_words": 4465,
         "unresolved_references": [
           "{TARGET_CODE_SOURCE_OF_TRUTH}"
         ],
-        "words": 4473
+        "words": 4465
       },
       "estimated_tokens_4_chars": 9706,
       "expected_budget_state": "expansion-receipt-required",
@@ -381,10 +381,10 @@
       "characters": 9556,
       "declared_files": 6,
       "end_to_end": {
-        "bytes": 26912,
-        "characters": 26912,
+        "bytes": 26904,
+        "characters": 26904,
         "declared_files": 10,
-        "estimated_tokens_4_chars": 6728,
+        "estimated_tokens_4_chars": 6726,
         "missing_paths": [],
         "portable_paths": [],
         "portable_words": 0,
@@ -411,11 +411,11 @@
           ".ai/assistant/context/task-scales/delegation-preflight.json",
           ".ai/assistant/assistant-capabilities.json"
         ],
-        "target_words": 2219,
+        "target_words": 2211,
         "unresolved_references": [
           "{TARGET_CODE_SOURCE_OF_TRUTH}"
         ],
-        "words": 2219
+        "words": 2211
       },
       "estimated_tokens_4_chars": 2389,
       "expected_budget_state": "compact",
@@ -450,10 +450,10 @@
       "characters": 6690,
       "declared_files": 4,
       "end_to_end": {
-        "bytes": 24046,
-        "characters": 24046,
+        "bytes": 24038,
+        "characters": 24038,
         "declared_files": 8,
-        "estimated_tokens_4_chars": 6012,
+        "estimated_tokens_4_chars": 6010,
         "missing_paths": [],
         "portable_paths": [],
         "portable_words": 0,
@@ -476,11 +476,11 @@
           ".ai/assistant/context/migration-routing.json",
           ".ai/assistant/gates/core.md"
         ],
-        "target_words": 1914,
+        "target_words": 1906,
         "unresolved_references": [
           "{TARGET_UPGRADE_IMPACT_REPORT}"
         ],
-        "words": 1914
+        "words": 1906
       },
       "estimated_tokens_4_chars": 1673,
       "expected_budget_state": "compact",
@@ -511,10 +511,10 @@
       "characters": 25155,
       "declared_files": 8,
       "end_to_end": {
-        "bytes": 42511,
-        "characters": 42511,
+        "bytes": 42503,
+        "characters": 42503,
         "declared_files": 12,
-        "estimated_tokens_4_chars": 10628,
+        "estimated_tokens_4_chars": 10626,
         "missing_paths": [],
         "portable_paths": [],
         "portable_words": 0,
@@ -545,11 +545,11 @@
           ".ai/project/consistency-map.json",
           ".ai/assistant/consistency-reverse-index.json"
         ],
-        "target_words": 3467,
+        "target_words": 3459,
         "unresolved_references": [
           "{TARGET_CODE_SOURCE_OF_TRUTH}"
         ],
-        "words": 3467
+        "words": 3459
       },
       "estimated_tokens_4_chars": 6289,
       "expected_budget_state": "compact",
@@ -588,10 +588,10 @@
       "characters": 7790,
       "declared_files": 6,
       "end_to_end": {
-        "bytes": 25146,
-        "characters": 25146,
+        "bytes": 25138,
+        "characters": 25138,
         "declared_files": 10,
-        "estimated_tokens_4_chars": 6287,
+        "estimated_tokens_4_chars": 6285,
         "missing_paths": [],
         "portable_paths": [],
         "portable_words": 0,
@@ -618,11 +618,11 @@
           ".ai/assistant/context/task-scales/small-task.json",
           ".ai/assistant/gates/compact-final-evidence.md"
         ],
-        "target_words": 2269,
+        "target_words": 2261,
         "unresolved_references": [
           "{TARGET_DOC_SOURCE_OF_TRUTH}"
         ],
-        "words": 2269
+        "words": 2261
       },
       "estimated_tokens_4_chars": 1948,
       "expected_budget_state": "compact",
@@ -657,10 +657,10 @@
       "characters": 44551,
       "declared_files": 11,
       "end_to_end": {
-        "bytes": 61907,
-        "characters": 61907,
+        "bytes": 61899,
+        "characters": 61899,
         "declared_files": 15,
-        "estimated_tokens_4_chars": 15477,
+        "estimated_tokens_4_chars": 15475,
         "missing_paths": [],
         "portable_paths": [
           ".ai/framework/large-task-orchestration.md"
@@ -698,11 +698,11 @@
           ".ai/assistant/team/context-overlay.json",
           ".ai/assistant/team/active-work-index.json"
         ],
-        "target_words": 4644,
+        "target_words": 4636,
         "unresolved_references": [
           "{TARGET_BLUEPRINT_OR_PRODUCT_SOURCE_OF_TRUTH}"
         ],
-        "words": 6235
+        "words": 6227
       },
       "estimated_tokens_4_chars": 11138,
       "expected_budget_state": "expansion-receipt-required",
@@ -748,10 +748,10 @@
       "characters": 37540,
       "declared_files": 7,
       "end_to_end": {
-        "bytes": 54896,
-        "characters": 54896,
+        "bytes": 54888,
+        "characters": 54888,
         "declared_files": 11,
-        "estimated_tokens_4_chars": 13724,
+        "estimated_tokens_4_chars": 13722,
         "missing_paths": [],
         "portable_paths": [
           ".ai/framework/testing-guidance.md",
@@ -781,11 +781,11 @@
           ".ai/assistant/gates/code-and-tests.md",
           ".ai/assistant/context/intents/test-first-request.json"
         ],
-        "target_words": 2296,
+        "target_words": 2288,
         "unresolved_references": [
           "{TARGET_CODE_SOURCE_OF_TRUTH}"
         ],
-        "words": 6051
+        "words": 6043
       },
       "estimated_tokens_4_chars": 9385,
       "expected_budget_state": "expansion-receipt-required",
@@ -823,10 +823,10 @@
       "characters": 18931,
       "declared_files": 7,
       "end_to_end": {
-        "bytes": 36287,
-        "characters": 36287,
+        "bytes": 36279,
+        "characters": 36279,
         "declared_files": 11,
-        "estimated_tokens_4_chars": 9072,
+        "estimated_tokens_4_chars": 9070,
         "missing_paths": [],
         "portable_paths": [
           ".ai/framework/workspace-modes.md"
@@ -856,11 +856,11 @@
           ".ai/assistant/context/intents/workspace-mode-request.json",
           ".ai/project/workspace-modes/catalog.json"
         ],
-        "target_words": 2212,
+        "target_words": 2204,
         "unresolved_references": [
           "{TARGET_CODE_SOURCE_OF_TRUTH}"
         ],
-        "words": 3594
+        "words": 3586
       },
       "estimated_tokens_4_chars": 4733,
       "expected_budget_state": "compact",
@@ -894,10 +894,10 @@
     }
   },
   "first_use": {
-    "bytes": 11098,
-    "characters": 11098,
+    "bytes": 11090,
+    "characters": 11090,
     "declared_files": 2,
-    "estimated_tokens_4_chars": 2775,
+    "estimated_tokens_4_chars": 2773,
     "missing_paths": [],
     "portable_paths": [],
     "portable_words": 0,
@@ -910,9 +910,9 @@
       "AGENTS.md",
       ".ai/assistant/bootstrap-index.json"
     ],
-    "target_words": 828,
+    "target_words": 820,
     "unresolved_references": [],
-    "words": 828
+    "words": 820
   },
   "intent_overlays": {
     "architecture-request": {
@@ -1956,10 +1956,10 @@
     }
   },
   "operational_entry": {
-    "bytes": 17356,
-    "characters": 17356,
+    "bytes": 17348,
+    "characters": 17348,
     "declared_files": 4,
-    "estimated_tokens_4_chars": 4339,
+    "estimated_tokens_4_chars": 4337,
     "missing_paths": [],
     "portable_paths": [],
     "portable_words": 0,
@@ -1976,9 +1976,9 @@
       ".ai/assistant/policies/session-continuity.json",
       ".ai/assistant/flows/session-presence.flow.md"
     ],
-    "target_words": 1384,
+    "target_words": 1376,
     "unresolved_references": [],
-    "words": 1384
+    "words": 1376
   },
   "pairwise_compositions": {
     "compact_pairs": 135,
@@ -2941,10 +2941,10 @@
     }
   },
   "recovery": {
-    "bytes": 18068,
-    "characters": 18068,
+    "bytes": 18060,
+    "characters": 18060,
     "declared_files": 3,
-    "estimated_tokens_4_chars": 4517,
+    "estimated_tokens_4_chars": 4515,
     "missing_paths": [],
     "portable_paths": [],
     "portable_words": 0,
@@ -2959,18 +2959,18 @@
       ".ai/assistant/bootstrap-index.json",
       ".ai/assistant/entry-packet.json"
     ],
-    "target_words": 1180,
+    "target_words": 1172,
     "unresolved_references": [],
-    "words": 1180
+    "words": 1172
   },
   "report_kind": "static-target-context-cost",
   "routing_primitives": {
     "recursive_selection": {
       "full_framework_candidate_union": {
-        "bytes": 895127,
-        "characters": 895127,
+        "bytes": 895026,
+        "characters": 895026,
         "declared_files": 70,
-        "estimated_tokens_4_chars": 223782,
+        "estimated_tokens_4_chars": 223757,
         "missing_paths": [],
         "portable_paths": [
           ".ai/framework/README.md",
@@ -3044,7 +3044,7 @@
           ".ai/framework/testing-guidance.md",
           ".ai/framework/workspace-modes.md"
         ],
-        "portable_words": 109583,
+        "portable_words": 109566,
         "resolved_files": 70,
         "resolved_paths": [
           ".ai/framework/README.md",
@@ -3121,7 +3121,7 @@
         "target_paths": [],
         "target_words": 0,
         "unresolved_references": [],
-        "words": 109583
+        "words": 109566
       },
       "selected_route": {
         "bytes": 36319,

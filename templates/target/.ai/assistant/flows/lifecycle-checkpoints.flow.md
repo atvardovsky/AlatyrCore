@@ -69,3 +69,12 @@ adoption and native-interception limits.
 
 Runtime session state stays ignored under `.ai/.runtime/lifecycle-hooks/` and
 contains no conversation, approval record or duplicate project task inventory.
+
+## Active Client And Worker Review
+
+Changed/unverified client: use delegate `lifecycle-checkpoint runtime-review`
+with `--phase inspect` or `--phase modify` and observed runtime JSON. Mismatch:
+inspect only; review surface adoption. Recheck changed bindings, not each tool call.
+Monitored inspect-only worker: `--phase dispatch`, then `--phase progress`
+before more work. Retain the checkpoint; a hold returns evidence, not closure.
+No native interception. See the source operator guide for inputs and limits.

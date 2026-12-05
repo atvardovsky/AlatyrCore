@@ -161,6 +161,9 @@ definitions, backend, or model choice.
 The portable contract is identical for every surface in the canonical
 registry. Execution mechanics differ, and no capability is copied from one
 product, runtime variant, or client version to another.
+When changing clients, use [active runtime review](assistant-lifecycle-hooks.md#active-runtime-review)
+before mutation or a newly qualified inspect-only worker dispatch. Loading the
+shared `AGENTS.md` does not qualify a different assistant or its workers.
 The portable term `subagent` means a bounded worker packet, not a dependency
 on an OpenAI API or client feature.
 

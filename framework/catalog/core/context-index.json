@@ -484,7 +484,7 @@
       "semantic_refs": [],
       "owner_refs": [],
       "estimated_words": 323,
-      "content_digest": "sha256:0371ecfe57a14f2e6cab0be3c40a632fa1b3b90f0c671e6ca6c33b625d84e20b"
+      "content_digest": "sha256:23bbc89f4fd3930b6b01244fb07d39224f688af10c8712549db350df500a24bf"
     },
     {
       "id": "framework.core.semantics-infrastructure-json",

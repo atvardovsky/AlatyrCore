@@ -1,0 +1,85 @@
+{
+  "action_hints": [
+    "Compare installed `.ai/framework` files against changed framework sources before applying updates.",
+    "Compare installed adapter templates against changed target template surfaces before applying updates.",
+    "Compare target templates and decide which installed adapter placeholders need migration.",
+    "Review every changed shipped schema and migrate affected consumers atomically.",
+    "Update installed adapter manifest schema version and review schema migration needs."
+  ],
+  "affected": {
+    "canonical_sources": [],
+    "categories": [],
+    "rule_ids": [],
+    "task_profiles": []
+  },
+  "framework_files": {
+    "added": [],
+    "changed": [
+      "approval-records.md",
+      "catalog/change/context-index.json",
+      "catalog/collaboration/context-index.json",
+      "catalog/core/context-index.json",
+      "catalog/knowledge/context-index.json",
+      "change-packages.md",
+      "context-index.json",
+      "engineering-evidence.md",
+      "file-inventory.json",
+      "semantics/index.json",
+      "subagent-delegation.md",
+      "task-decomposition.md"
+    ],
+    "compared": true,
+    "removed": []
+  },
+  "impact_kind": "alatyr-upgrade-impact",
+  "rule_changes": {
+    "added": [],
+    "changed": [],
+    "removed": []
+  },
+  "rule_owner_changes": {
+    "added": [],
+    "changed": [],
+    "removed": []
+  },
+  "schema_contracts": {
+    "added": [
+      "retained-evidence-index.schema.json",
+      "reviewed-warning-dispositions.schema.json"
+    ],
+    "changed": [],
+    "compared": true,
+    "removed": []
+  },
+  "schema_version": 1,
+  "target_template_surfaces": {
+    "added": [],
+    "changed": [
+      ".ai/assistant/bootstrap-integrity.json",
+      ".ai/assistant/context-index.json",
+      ".ai/assistant/entry-packet.json",
+      ".ai/assistant/flows/context-index.json",
+      ".ai/assistant/flows/lifecycle-checkpoints.flow.md",
+      ".ai/assistant/flows/session-continuity.flow.md",
+      ".ai/assistant/flows/subagent-delegation.flow.md",
+      ".ai/support-state.json",
+      "AGENTS.md"
+    ],
+    "compared": true,
+    "removed": []
+  },
+  "versions": {
+    "adapter_schema": {
+      "from": "119",
+      "to": "120"
+    },
+    "framework": {
+      "from": "0.1.0-alpha.145",
+      "to": "0.1.0-alpha.147"
+    },
+    "template": {
+      "from": "140",
+      "to": "142"
+    }
+  }
+}

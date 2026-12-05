@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+- No unreleased changes.
+
+## 0.1.0-alpha.147 - 2026-12-05
+
+- Record a local development checkpoint: framework 0.1.0-alpha.147,
+  adapter schema 120 unchanged, target template 142. This is not a published
+  release or an installed-target update.
+- Review active-client adoption before mutation after a client switch. Bind
+  monitored read-only worker dispatch and continuation to exact context,
+  assigned proof obligations, and measured time, tool and input limits.
+  Procedural holds preserve the unresolved work and do not claim native cutoff.
+
 - Bind context-slice receipts to the exact delivered bytes and invalidate
   unbound legacy receipts. Separate content reload from workspace re-entry,
   preserve obligation previews in compact plans, and report optional matched

@@ -131,20 +131,20 @@ compare measured context, raw-result, and accepted-summary words against the
 applicable limits. Compact evidence may omit redundant ledger representation;
 it must not omit an invariant or its enforcement.
 
-Also enforce a character ceiling of 12 times each resolved word allocation,
-including aggregate context, raw results, primary summaries and recursive
-branch limits. This independent dense-text bound is not a tokenizer estimate.
-It preserves existing record shapes and cannot replace word limits. Measure
-the complete visible artifacts before applying either ceiling; minified data,
-long identifiers and Unicode cannot evade it through whitespace counting.
+Use a character ceiling of 12 times each word allocation: aggregate context,
+raw results, primary summaries and recursive branches. Measure full visible
+artifacts to bound dense text (minified data, identifiers, Unicode). This is
+not a token estimate or word-limit replacement. Record shapes stay unchanged.
 
-Before dispatch, measure the actual visible packet, including prompt, supplied
-bootstrap, metadata and selected content, not only file estimates. Freeze that
-payload and reserve capacity for conditional expansion and other workers.
-Recheck cumulative measurements before supplying an expansion. An insufficient
-packet requests bounded context or stops; it must not guess. Verify observed
-context against the allocation afterward. Post-result rejection cannot recover
-spent context, and portable preflight never implies a provider-native cutoff.
+Measure and freeze visible context (prompt, bootstrap, metadata, sources).
+Reserve expansion/sibling capacity; check cumulative use before expansion.
+Insufficient packet: request bounded context or stop; never guess. Reconcile
+observed usage afterward; rejection cannot recover spend.
+
+Monitored dispatch: bind observed client/entry, one inspect-only question,
+obligations, payload digest and limits (tools, elapsed, input including cache,
+no progress). Recheck before continuing. Missing counters, spent budget or
+reported proofs: return to primary; keep open obligations. No native cutoff.
 
 ## Task Planning Contract
 

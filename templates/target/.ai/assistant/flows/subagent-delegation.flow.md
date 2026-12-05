@@ -66,6 +66,9 @@ verified and the work requires the governed tree tier.
    selected for the target, not unsupported, and backed by current evidence.
    Unknown, stale, expired, or unverified state falls back to primary
    execution or explicit user review.
+8. For new/requalified inspect-only routes, use `runtime-review` per
+   `lifecycle-checkpoints.flow.md`. Unobservable work stays primary-owned
+   subject to executor preference. A hold never refills the allocation.
 
 ## Capability And Role Selection
 

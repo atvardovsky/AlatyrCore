@@ -87,6 +87,9 @@ def build_parser() -> argparse.ArgumentParser:
     review = actions.add_parser("review", allow_abbrev=False)
     review.add_argument("--request-brief", required=True, action=Once,
         help="Read-only declared request/action check; bounded action JSON on stdin, no hook adoption required.")
+    runtime = actions.add_parser("runtime-review", allow_abbrev=False)
+    runtime.add_argument("--phase", required=True, choices=("inspect", "modify", "dispatch", "progress"), action=Once,
+        help="Review the observed installed-target client or worker attempt from bounded JSON on stdin.")
     status = actions.add_parser("status", allow_abbrev=False)
     status.add_argument("--session-id", required=True, action=Once)
     actions.add_parser("guard-status", allow_abbrev=False)
@@ -110,7 +113,7 @@ def main() -> int:
         with contextlib.redirect_stderr(parser_errors) if native_requested else contextlib.nullcontext():
             args = build_parser().parse_args(namespace=partial)
     except SystemExit as exc:
-        ordinary = getattr(partial, "action", None) in {"bind", "review", "status", "checkpoint", "setup-plan", "guard-status", "run-validation"}
+        ordinary = getattr(partial, "action", None) in {"bind", "review", "runtime-review", "status", "checkpoint", "setup-plan", "guard-status", "run-validation"}
         if not native_requested or exc.code != 2 or ordinary:
             if native_requested and ordinary:
                 print(parser_errors.getvalue(), file=sys.stderr, end="")
@@ -164,6 +167,11 @@ def main() -> int:
                 result = run_validation(target, args.provider, payload, argv)
             elif args.action == "review":
                 result = review_request(target, args.request_brief, payload, **options)
+            elif args.action == "runtime-review":
+                if args.source_contour:
+                    raise ValueError("runtime review requires an installed target capability index")
+                from runtime_work_review import review
+                result = review(target, args.phase, payload)
             else:
                 event, payload = normalize("procedural" if args.action == "checkpoint" else args.provider, args.event, payload)
                 result = handle(target, args.provider, event, payload, procedural=args.action == "checkpoint", **options)

@@ -53,7 +53,7 @@
         "ALATYR-TEAM-001"
       ],
       "estimated_words": 239,
-      "content_digest": "sha256:77e2a83daf9f9f85f8f2d1e61dd7086d8a08f339e5d77e6a20eb96d6fe078f41"
+      "content_digest": "sha256:9093c706dd52cb9ff06e20748a1b7e29d3e19255f80e6a4765b88966942d063a"
     },
     {
       "id": "framework.section.core",
@@ -91,7 +91,7 @@
         "ALATYR-SOURCE-001"
       ],
       "estimated_words": 949,
-      "content_digest": "sha256:4802934c4b243c5b3e362915a03738038626bab9040dc1a1e91e9b24a7fa5c6b"
+      "content_digest": "sha256:5eca61b9389a91e99392d8f67c5af704707585583f2f486b4b8ceb5f3b268917"
     },
     {
       "id": "framework.section.infrastructure",

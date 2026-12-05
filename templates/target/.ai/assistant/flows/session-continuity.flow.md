@@ -52,3 +52,5 @@ Unknown client capability uses this portable fallback. Missing helpers need
 equivalent bounded evidence or an unverified-context blocker; previously unaware
 clients require one explicit recheck/restart. No full-corpus reread, lock,
 writer identification or idle-session notification is implied.
+Changed/unverified client: `lifecycle-checkpoints.flow.md` before mutation;
+retain current intent and proofs.
