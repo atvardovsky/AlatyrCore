@@ -304,6 +304,13 @@ No command here runs project tests, edits code, commits, pushes or restarts work
 
 ## Active Runtime Review
 
+Run `lifecycle-checkpoint runtime-adoption` to inspect stored prerequisites
+without sending host observations. Upgrade verification reports instruction
+and worker readiness separately from adapter acceptance. Legacy expiry prose,
+missing evidence or an unverified route requires capability review. Even
+current records only await live observation; do not invent client versions,
+expiry dates, counters or native interception. No acceptance gate is waived.
+
 Run the installed delegate's `lifecycle-checkpoint runtime-review --phase
 inspect|modify|dispatch|progress` at the selected boundary, with JSON on
 stdin. This uses the current target manifest, selected capability and exact

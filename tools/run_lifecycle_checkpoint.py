@@ -90,6 +90,8 @@ def build_parser() -> argparse.ArgumentParser:
     runtime = actions.add_parser("runtime-review", allow_abbrev=False)
     runtime.add_argument("--phase", required=True, choices=("inspect", "modify", "dispatch", "progress"), action=Once,
         help="Review the observed installed-target client or worker attempt from bounded JSON on stdin.")
+    actions.add_parser("runtime-adoption", allow_abbrev=False,
+        help="Inspect stored runtime prerequisites without claiming live observation.")
     status = actions.add_parser("status", allow_abbrev=False)
     status.add_argument("--session-id", required=True, action=Once)
     actions.add_parser("guard-status", allow_abbrev=False)
@@ -113,7 +115,7 @@ def main() -> int:
         with contextlib.redirect_stderr(parser_errors) if native_requested else contextlib.nullcontext():
             args = build_parser().parse_args(namespace=partial)
     except SystemExit as exc:
-        ordinary = getattr(partial, "action", None) in {"bind", "review", "runtime-review", "status", "checkpoint", "setup-plan", "guard-status", "run-validation"}
+        ordinary = getattr(partial, "action", None) in {"bind", "review", "runtime-review", "runtime-adoption", "status", "checkpoint", "setup-plan", "guard-status", "run-validation"}
         if not native_requested or exc.code != 2 or ordinary:
             if native_requested and ordinary:
                 print(parser_errors.getvalue(), file=sys.stderr, end="")
@@ -136,6 +138,12 @@ def main() -> int:
             result = enforcement_status(read_output(target, target / POLICY, max_bytes=MAX_INPUT_BYTES))
             print(json.dumps(result, sort_keys=True))
             return 1 if result["state"] == "invalid" else 0
+        elif args.action == "runtime-adoption":
+            if args.source_contour:
+                raise ValueError("runtime adoption requires an installed target capability index")
+            from runtime_work_review import adoption_readiness
+            print(json.dumps(adoption_readiness(target), sort_keys=True))
+            return 0
         elif args.action == "setup-plan":
             from lifecycle_setup import setup_plan
             result = setup_plan(target, args.provider, args.installation_kind,

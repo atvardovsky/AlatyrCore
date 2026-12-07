@@ -2,9 +2,7 @@
 
 from __future__ import annotations
 
-import re
-
-from target_validation_support import git_resolve_ref
+from target_tool_compat import exact_git_revision, producer_head
 
 
 def _point_keeper_copy(producer, target):
@@ -22,8 +20,8 @@ def _point_keeper_copy(producer, target):
 
 
 def tooling_identity(producer, target, pin):
-    revision = git_resolve_ref(producer.target, "HEAD")
-    exact_pin = isinstance(pin, str) and re.fullmatch(r"[0-9a-f]{40}(?:[0-9a-f]{24})?", pin)
+    revision = producer_head(producer.target)
+    exact_pin = exact_git_revision(pin)
     identity = ("same-recorded-revision" if revision == pin else "different-recorded-revision") if exact_pin and revision else "unverified"
     catalog = producer.read_bytes_result(producer.target / "tools/target-adapter-contract-compatibility.json", max_bytes=128 * 1024)
     selected = target.read_bytes_result(target.target / ".ai/assistant/active-tasks.json", max_bytes=512 * 1024)

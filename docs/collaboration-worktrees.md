@@ -12,9 +12,10 @@ Use `python` on Windows with a supported Python environment.
 python3 tools/alatyr.py worktree-preflight --target /path/to/target-repo --framework-source . --task-id TASK_ID --require-ready
 ```
 
-This bounded check reads declared versions, installation state and registered
-active-model bindings, not the full adapter or project test suite. Exit 0 means
-prerequisites are available for context review, not acceptance. With
+With a task ID, this check validates the index and reads only that task's
+model, handoff and applicable prerequisites. It does not replace cooperation,
+dependency or full adapter checks. Use `--full-inventory` for all bindings.
+Exit 0 means prerequisites are available for context review, not acceptance. With
 `--require-ready`, unresolved prerequisites return 1; invalid input returns 2.
 
 When `.ai/alatyr.yaml` declares `branch_policy.alatyr_development_branch`, the
@@ -24,7 +25,10 @@ this repository's worktree root with that branch checked out. An existing empty
 directory or unrelated checkout at the old path is not a usable replacement. A
 detached historical checkout is read-only for adapter work unless release/tag
 inspection explicitly passes `--allow-detached`. A passing sibling worktree does
-not make the active checkout current.
+not make the active checkout current. Strict routing holds an absent canonical
+branch. A redirect reports a stale or diverged destination against locally
+recorded upstream evidence. It does not fetch, inspect the destination's dirty
+paths, or prove remote freshness.
 
 Inspect worktree metadata before assuming a branch is available:
 
@@ -44,6 +48,10 @@ common locator resolves from its containing `alatyr` directory. Invalid selected
 configuration fails closed. Keep all workstation locators uncommitted. This
 shares a tooling location only, not an active nested adapter or compatibility
 decision. Separate clones need their own configuration.
+When a full `framework.source_commit` pin is declared, guarded writes also
+require that producer HEAD, not just matching version labels. This confirms
+revision identity, not clean producer bytes. Use explicit migration staging
+for a reviewed tooling transition.
 
 ## Retain And Recover Active Evidence
 
@@ -73,6 +81,19 @@ retain current schema and source checks; closed historical exemptions do not
 apply. Full validation remains mandatory where the target requires it.
 
 ## Acknowledged Publication Handoff
+
+For a product carry between branches, run the source tool against available
+local refs, for example:
+
+```sh
+python3 tools/alatyr.py branch-parity --target . --base origin/source --head origin/candidate --exclude .ai
+```
+
+It compares committed trees, including root lockfiles and workflow files by
+default. Repeat `--include` for an explicit subset, or `--exclude` only for
+reviewed literal paths/subtrees. Exit 0 means selected paths agree, 1 means they
+differ, and 2 means the comparison was unavailable or invalid. The report
+binds both full commit IDs. It neither fetches nor grants release acceptance.
 
 `cooperation-preflight` optionally reads two target-relative JSON files:
 `--handoff` and `--handoff-current`. Store them in target-authorized ignored

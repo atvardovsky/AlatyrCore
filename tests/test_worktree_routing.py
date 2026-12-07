@@ -135,6 +135,25 @@ class WorktreeRoutingTests(unittest.TestCase):
         issue = routing_issues(self.target, manifest, acceptance=True)[0]
         self.assertEqual((issue["code"], issue["level"]), ("WORKTREE_UPSTREAM_UNAVAILABLE", "error"))
 
+    def test_missing_strict_canonical_branch_is_not_implicitly_accepted(self) -> None:
+        manifest = self.manifest()
+        manifest["branch_policy"]["require_canonical_worktree"] = True
+        issue, = routing_issues(self.target, manifest, acceptance=True)
+        self.assertEqual((issue["code"], issue["level"], issue["blocking"]),
+                         ("WORKTREE_CANONICAL_UNAVAILABLE", "error", True))
+        git(self.target, "checkout", "-q", "--detach")
+        self.assertEqual(routing_issues(self.target, manifest, allow_detached=True), [])
+
+    def test_redirect_inspects_the_destination_upstream_not_the_current_checkout(self):
+        candidate = self.canonical_worktree()
+        git(candidate, "branch", "--set-upstream-to", "main")
+        git(self.target, "commit", "--allow-empty", "-qm", "Advance destination upstream")
+        issues = routing_issues(self.target, self.manifest())
+        self.assertEqual([item["code"] for item in issues],
+                         ["WORKTREE_ROUTING_REQUIRED", "WORKTREE_UPSTREAM_BEHIND"])
+        self.assertIn("reconcile", issues[0]["message"])
+        self.assertIn(candidate.as_posix(), issues[0]["message"])
+
     def test_detached_release_checkout_can_be_explicitly_allowed(self) -> None:
         self.canonical_worktree()
         git(self.target, "checkout", "-q", "--detach")

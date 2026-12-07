@@ -1,13 +1,19 @@
 from __future__ import annotations
 
+import json
+import io
+import subprocess
+import tempfile
 import unittest
 import sys
+from contextlib import redirect_stdout
 from pathlib import Path
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tools"))
 
-from verify_target_upgrade import acceptance_failures  # noqa: E402
+from verify_target_upgrade import acceptance_failures, main  # noqa: E402
 
 
 def accepted_payload() -> dict[str, object]:
@@ -49,6 +55,31 @@ def accepted_payload() -> dict[str, object]:
 
 
 class UpgradeAcceptanceTest(unittest.TestCase):
+    def test_upgrade_reports_unverified_runtime_without_relabeling_acceptance(self):
+        with tempfile.TemporaryDirectory() as directory:
+            target = Path(directory)
+            (target / ".ai/assistant").mkdir(parents=True)
+            (target / ".ai/assistant/validation-contract.json").write_text("{}")
+            migration = target / "migration.md"
+            migration.write_text("fixture")
+            output = target / "accepted.json"
+            argv = ["verify-upgrade", "--target", str(target), "--framework-source", str(ROOT),
+                    "--migration-diff", str(migration), "--output", str(output),
+                    "--diff-ref", "HEAD", "--approval-record", "approval.json"]
+            payload = accepted_payload()
+
+            def validate(command, **_):
+                output.write_text(json.dumps(payload))
+                return subprocess.CompletedProcess(command, 0)
+
+            text = io.StringIO()
+            with patch.object(sys, "argv", argv), patch("verify_target_upgrade.subprocess.run", side_effect=validate), redirect_stdout(text):
+                self.assertEqual(main(), 0)
+            self.assertIn("Alatyr update accepted", text.getvalue())
+            self.assertIn("Instruction runtime review: capability-review-required", text.getvalue())
+            self.assertIn("Worker runtime review: instruction-review-required", text.getvalue())
+            self.assertEqual(json.loads(output.read_text()), payload)
+
     def test_general_health_cannot_satisfy_selected_task_acceptance(self) -> None:
         payload = accepted_payload()
         arguments = {"task_id": "task-1", "task_class": "protected-or-sensitive", "require_task_acceptance": True}

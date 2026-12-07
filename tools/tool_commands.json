@@ -87,6 +87,12 @@
       "write_scope": "none"
     },
     {
+      "name": "branch-parity",
+      "script": "inspect_branch_parity.py",
+      "purpose": "compare exact committed Git trees within a target-selected product scope",
+      "write_scope": "none"
+    },
+    {
       "name": "publication-preflight",
       "script": "publication_preflight.py",
       "purpose": "compare explicit required Git paths in immutable source and publication candidate commits",

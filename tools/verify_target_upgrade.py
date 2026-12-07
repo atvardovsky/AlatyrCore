@@ -242,6 +242,12 @@ def main() -> int:
     )
     print(f"Verification evidence: {output}")
     print("Default validation route: " + ("record-verified" if default_route_required else "not adopted; operability not verified"))
+    from runtime_work_review import adoption_readiness
+
+    runtime = adoption_readiness(target)
+    for label, key in (("Instruction runtime review", "instruction_review"), ("Worker runtime review", "worker_review")):
+        review = runtime[key]
+        print(f"{label}: {review['state']}; {review['reason']}")
     return 0
 
 

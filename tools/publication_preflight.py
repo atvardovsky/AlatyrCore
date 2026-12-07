@@ -85,6 +85,12 @@ def _clean_candidate(target: Path, revision: str) -> None:
         raise ValueError("selected evidence requires a clean candidate checkout; keep generated evidence ignored")
 
 
+def require_local_objects(target: Path) -> None:
+    config = _git(target, "config", "--bool", "--get-regexp", r"remote\..*\.promisor", allowed_codes=(0, 1))
+    if any(line.split()[-1:] == [b"true"] for line in config.splitlines()):
+        raise ValueError("comparison requires a non-promisor local object store; no automatic fetch")
+
+
 def publication_preflight(target: Path, source_revision: str, candidate_revision: str,
                           required_paths: list[str], *, absent_paths: list[str] | None = None,
                           context_index: str | None = None, context_paths: list[str] | None = None,
@@ -99,9 +105,7 @@ def publication_preflight(target: Path, source_revision: str, candidate_revision
             or len(set(commands)) != len(commands)):
         raise ValueError("select bounded unique canonical test command IDs")
     # Refuse partial-clone discovery before any object lookup could fetch data.
-    config = _git(target, "config", "--bool", "--get-regexp", r"remote\..*\.promisor", allowed_codes=(0, 1))
-    if any(line.split()[-1:] == [b"true"] for line in config.splitlines()):
-        raise ValueError("publication preflight requires a non-promisor local object store; no automatic fetch")
+    require_local_objects(target)
     for revision in (source_revision, candidate_revision):
         if not isinstance(revision, str) or not COMMIT.fullmatch(revision):
             raise ValueError("source and candidate must be immutable full lowercase Git commit IDs")

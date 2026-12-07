@@ -58,6 +58,7 @@ EXPECTED_COMMANDS = {
     "restore-task",
     "session-context",
     "plan-test-selection",
+    "branch-parity",
     "publication-preflight",
     "render-source-context",
     "prepare-worker-context",
@@ -192,6 +193,19 @@ def source_tool_surface_failures() -> list[str]:
     else:
         failures.extend(verify_upgrade_documentation_failures(documents))
         failures.extend(project_lookup_documentation_failures(documents))
+    return failures
+
+
+def branch_parity_smoke(target: Path) -> list[str]:
+    failures = []
+    for head, code, state in (("HEAD", 0, "selected-tree-equivalent"), ("missing-parity-ref", 2, "unavailable")):
+        result = run("branch-parity", "--target", str(target), "--base", "HEAD", "--head", head)
+        try:
+            if result.returncode == code and json.loads(result.stdout).get("state") == state:
+                continue
+        except (ValueError, AttributeError):
+            pass
+        failures.append(f"branch parity must report {state} for {head} on this platform")
     return failures
 
 
@@ -408,6 +422,7 @@ def main() -> int:
             if result.returncode != 0:
                 failures.append(f"upgrade branch fixture setup failed: {' '.join(command)}")
                 break
+        failures.extend(branch_parity_smoke(target))
         before = tree_hashes(target)
         output = base / "assessment"
         assessment = run(

@@ -119,6 +119,32 @@ class RuntimeWorkReviewTests(unittest.TestCase):
         self.assertEqual(result["status"], "runtime-matched", result)
         self.assertEqual(reads, [".ai/alatyr.yaml", INDEX, self.record_path, "AGENTS.md"] * 2)
 
+    def test_adoption_status_separates_stored_capability_from_live_proof(self):
+        from runtime_work_review import adoption_readiness
+
+        current = adoption_readiness(self.target, now=self.now)
+        self.assertEqual(current["instruction_review"]["state"], "awaiting-live-observation")
+        self.assertEqual(current["worker_review"]["state"], "awaiting-live-observation")
+        self.assertFalse(current["authorization_granted"])
+        self.assertFalse(current["native_interception_verified"])
+        self.record["instruction_loading"]["expires_at"] = "review-trigger: client or bridge changes"
+        self.write(self.record_path, self.record)
+        legacy = adoption_readiness(self.target, now=self.now)
+        self.assertEqual(legacy["instruction_review"]["state"], "capability-review-required")
+        self.assertEqual(legacy["worker_review"]["state"], "instruction-review-required")
+        self.assertIn("expires_at", legacy["instruction_review"]["reason"])
+
+    def test_read_only_adoption_command_can_report_a_missing_worker_route(self):
+        self.record["subagent_delegation"]["worker_context_mode"] = "inherited-unmeasured"
+        self.write(self.record_path, self.record)
+        argv = [sys.executable, str(ROOT / "tools/alatyr.py"), "lifecycle-checkpoint", "--target", str(self.target),
+                "runtime-adoption"]
+        result = subprocess.run(argv, input="", capture_output=True, text=True, timeout=15, check=False)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        status = json.loads(result.stdout)
+        self.assertEqual(status["instruction_review"]["state"], "awaiting-live-observation")
+        self.assertEqual(status["worker_review"]["state"], "capability-review-required")
+
     def test_dispatch_checks_exact_payload_and_canonical_budget(self):
         words = len(self.context.decode().split())
         self.plan["max_context_words"] = words

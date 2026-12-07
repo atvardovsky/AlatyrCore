@@ -5,6 +5,7 @@ from __future__ import annotations
 import copy
 import hashlib
 import json
+import os
 import re
 import subprocess
 from dataclasses import dataclass
@@ -136,7 +137,10 @@ def source_template_target(target: Path, *, source_root: Path = ROOT) -> bool:
 
 
 def target_versions(target: Path) -> dict[str, str]:
-    manifest = load_manifest_object(target / ".ai" / "alatyr.yaml")
+    return manifest_versions(load_manifest_object(target / ".ai" / "alatyr.yaml"))
+
+
+def manifest_versions(manifest: dict) -> dict[str, str]:
     framework = manifest.get("framework")
     framework = framework if isinstance(framework, dict) else {}
     return {
@@ -150,6 +154,25 @@ def unresolved_version(value: str) -> bool:
     return not value or is_placeholder(value)
 
 
+def exact_git_revision(value: object) -> bool:
+    return isinstance(value, str) and re.fullmatch(r"[0-9a-f]{40}(?:[0-9a-f]{24})?", value) is not None
+
+
+def producer_head(root: Path) -> str | None:
+    """Resolve producer HEAD without falling through to an enclosing checkout."""
+    if not (root / ".git").exists():
+        return None
+    environment = {key: value for key, value in os.environ.items() if not key.startswith("GIT_")}
+    environment.update(GIT_NO_LAZY_FETCH="1", GIT_NO_REPLACE_OBJECTS="1", GIT_OPTIONAL_LOCKS="0")
+    try:
+        result = subprocess.run(["git", "rev-parse", "--verify", "HEAD^{commit}"], cwd=root,
+                                env=environment, capture_output=True, timeout=5, check=False)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    revision = result.stdout.decode("ascii", errors="replace").strip()
+    return revision if result.returncode == 0 and exact_git_revision(revision) else None
+
+
 def assert_write_compatible(
     target: Path,
     *,
@@ -160,7 +183,8 @@ def assert_write_compatible(
     """Reject target writes when the running source and target contract differ."""
 
     current = source_versions(source_root)
-    installed = target_versions(target)
+    manifest = load_manifest_object(target / ".ai/alatyr.yaml")
+    installed = manifest_versions(manifest)
     mismatches = [
         f"{key}: target={installed[key] or '<missing>'} source={current[key]}"
         for key in sorted(current)
@@ -172,6 +196,13 @@ def assert_write_compatible(
             "run an explicit migration-staging operation first: "
             + "; ".join(mismatches)
         )
+    framework = manifest.get("framework")
+    pin = framework.get("source_commit") if isinstance(framework, dict) else None
+    if not migration_staging and exact_git_revision(pin):
+        observed = producer_head(source_root)
+        if observed != pin:
+            raise ValueError(f"{tool_name} refuses to write: framework.source_commit={pin}, producer HEAD="
+                             f"{observed or 'unverified'}; use the pinned checkout or explicit migration staging")
 
 
 def generation_provenance(

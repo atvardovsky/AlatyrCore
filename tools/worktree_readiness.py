@@ -140,6 +140,7 @@ def readiness(target: Path, source: Path | None = None, task_id: str | None = No
                 "path": issue["path"],
                 "next_action": issue["message"],
                 "blocking": issue["blocking"],
+                **({"destination": issue["destination"]} if "destination" in issue else {}),
             }
         )
     if blocked() and not full_inventory:
@@ -167,8 +168,8 @@ def readiness(target: Path, source: Path | None = None, task_id: str | None = No
         issues.append({"code": "WORKTREE_INSTALLATION", "path": state_path, "next_action": "inspect installation state; finish or repair the target update"})
     # Keep explicit diagnostic inventory and selected takeover available, but
     # do not walk task history just to confirm an already blocked preflight.
-    limited_inventory = blocked() and not (full_inventory or takeover)
-    if limited_inventory and task_id is None:
+    selected_inventory = task_id is not None and not full_inventory
+    if blocked() and not (selected_inventory or full_inventory or takeover):
         return finish("not-checked")
     raw = view.read_bytes_result(target / INDEX, max_bytes=512 * 1024)
     tasks = None
@@ -186,7 +187,7 @@ def readiness(target: Path, source: Path | None = None, task_id: str | None = No
             issues.append({"code": "WORKTREE_TASK_UNREGISTERED", "path": INDEX, "task_id": task_id, "next_action": "register the selected task explicitly"})
         for task in tasks:
             if (takeover and task["task_id"] not in selected_ids
-                    or limited_inventory and task["task_id"] != task_id):
+                    or selected_inventory and not takeover and task["task_id"] != task_id):
                 continue
             binding = task["problem_model"]
             if task["state"] == "historical-evidence-missing":
@@ -259,7 +260,7 @@ def readiness(target: Path, source: Path | None = None, task_id: str | None = No
                         raise ValueError("active projection source binding differs")
             except (OSError, ValueError, UnicodeError, RecursionError) as exc:
                 issues.append({"code": "WORKTREE_TASK_PROJECTION", "task_id": task["task_id"], "path": binding["path"], "next_action": str(exc)})
-    return finish("selected" if limited_inventory or takeover else "all")
+    return finish("selected" if selected_inventory or takeover else "all")
 
 
 def main() -> int:

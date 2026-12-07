@@ -2,7 +2,11 @@
 
 ## Unreleased
 
-- No unreleased changes.
+- Report stored runtime prerequisites separately from upgrade acceptance.
+- Enforce exact producer pins for guarded writes, scope task preflight to the
+  selected task, and report unavailable or stale canonical destinations.
+- Add read-only branch parity with explicit local commits and product scope;
+  missing refs and failed comparisons cannot report agreement.
 
 ## 0.1.0-alpha.147 - 2026-12-05
 

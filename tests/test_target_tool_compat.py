@@ -153,6 +153,26 @@ framework:
             migration_staging=True,
         )
 
+    def test_write_guard_rejects_wrong_exact_producer_at_equal_versions(self) -> None:
+        version, schema, template = ((ROOT / name).read_text().strip() for name in
+                                     ("VERSION", "ADAPTER_SCHEMA_VERSION", "TEMPLATE_VERSION"))
+        target = self.make_target(version=version, schema=schema, template=template)
+        manifest = target / ".ai/alatyr.yaml"
+        original = manifest.read_text()
+        manifest.write_text(original + "  source_commit: " + "f" * 40 + "\n")
+        with self.assertRaisesRegex(ValueError, "source_commit"):
+            assert_write_compatible(target, tool_name="fixture.py")
+        assert_write_compatible(target, tool_name="fixture.py", migration_staging=True)
+        archive = target / "producer-without-git"
+        archive.mkdir()
+        for name in ("VERSION", "ADAPTER_SCHEMA_VERSION", "TEMPLATE_VERSION"):
+            (archive / name).write_bytes((ROOT / name).read_bytes())
+        with self.assertRaisesRegex(ValueError, "producer HEAD=unverified"):
+            assert_write_compatible(target, tool_name="fixture.py", source_root=archive)
+        revision = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip()
+        manifest.write_text(original + f"  source_commit: {revision}\n")
+        assert_write_compatible(target, tool_name="fixture.py")
+
     def test_write_guard_ignores_unresolved_template_placeholders(self) -> None:
         target = self.make_target(
             version="{ALATYR_CORE_VERSION}",

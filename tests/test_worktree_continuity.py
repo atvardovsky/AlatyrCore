@@ -449,6 +449,24 @@ class WorktreeContinuityTests(ActiveTaskFixture):
         self.assertEqual(selected["task_inventory_scope"], "selected")
         self.assertEqual([row["task_id"] for row in selected["task_bindings"]], ["fixture-task"])
 
+    def test_ready_selected_task_does_not_load_unrelated_model(self):
+        self.retained()
+        index_path = self.target / INDEX
+        index = json.loads(index_path.read_bytes())
+        unrelated = copy.deepcopy(self.task)
+        unrelated["task_id"] = "unrelated-task"
+        unrelated.pop("analysis_handoff")
+        unrelated["problem_model"]["path"] = ".ai/.runtime/unrelated.json"
+        index["tasks"].append(unrelated)
+        index_path.write_text(json.dumps(index))
+        selected = readiness(self.target, ROOT, "fixture-task")
+        self.assertEqual(selected["state"], "ready-for-context-review", selected)
+        self.assertEqual(selected["task_inventory_scope"], "selected")
+        self.assertEqual([row["task_id"] for row in selected["task_bindings"]], ["fixture-task"])
+        full = readiness(self.target, ROOT, "fixture-task", full_inventory=True)
+        self.assertEqual(full["state"], "blocked")
+        self.assertIn("unrelated-task", [row.get("task_id") for row in full["issues"]])
+
     def test_blocked_worktree_route_is_a_public_cli_stop_point(self):
         self.retained()
         subprocess.run(["git", "branch", "fixture-canonical"], cwd=self.target, check=True, capture_output=True)

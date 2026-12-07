@@ -143,28 +143,30 @@ def routing_issues(
 ) -> list[dict[str, Any]]:
     """Return routing findings for the configured development branch.
 
-    Targets without a configured branch policy, or whose configured branch does
-    not exist locally, keep the previous behavior.  The check never prunes,
-    switches, or mutates a worktree.
+    Targets without a configured branch policy keep the previous behavior.
+    The check never prunes, switches, fetches or mutates a worktree.
     """
 
     policy = branch_policy(manifest)
     canonical = policy.get("alatyr_development_branch")
     if not isinstance(canonical, str) or not canonical:
         return []
+    strict = policy.get("require_canonical_worktree") is True
+    level = "error" if acceptance and strict else "warning"
+    current = current_branch(target)
+    if not current and allow_detached:
+        return []
     if not branch_exists(target, canonical):
         if policy.get("require_canonical_upstream_base") is True:
             return upstream_issue(target, policy, acceptance, (None, None, None))
+        if strict:
+            return [{"level": level, "blocking": True, "code": "WORKTREE_CANONICAL_UNAVAILABLE",
+                     "path": ".ai/alatyr.yaml",
+                     "message": f"required canonical branch {canonical} is unavailable locally; resolve its checkout before writes"}]
         return []
 
-    current = current_branch(target)
     if current == canonical:
         return upstream_issue(target, policy, acceptance, tracking)
-    if not current and allow_detached:
-        return []
-
-    strict = policy.get("require_canonical_worktree") is True
-    level = "error" if acceptance and strict else "warning"
     records = [
         record
         for record in worktrees(target)
@@ -183,17 +185,20 @@ def routing_issues(
     current_label = current or "detached HEAD"
 
     if valid:
+        destination = valid[0].path
+        upstream = upstream_issue(destination, policy, acceptance)
+        action = (f"reconcile canonical {canonical} worktree at {destination.as_posix()} before use"
+                  if upstream else f"use the canonical {canonical} worktree at {destination.as_posix()}")
         return [
             {
                 "level": level,
                 "blocking": True,
                 "code": "WORKTREE_ROUTING_REQUIRED",
                 "path": ".ai/alatyr.yaml",
-                "message": (
-                    f"current checkout is {current_label}; use the canonical "
-                    f"{canonical} worktree at {valid[0].path.as_posix()}"
-                ),
-            }
+                "destination": destination.as_posix(),
+                "message": f"current checkout is {current_label}; {action}",
+            },
+            *upstream,
         ]
     if missing:
         return [

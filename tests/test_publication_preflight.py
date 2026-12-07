@@ -41,6 +41,40 @@ class PublicationPreflightTests(unittest.TestCase):
     def compare(self, candidate, paths=None, **checks):
         return publication_preflight(self.target, self.source, candidate, ["src"] if paths is None else paths, **checks)
 
+    def parity(self, head, *scope):
+        return subprocess.run([sys.executable, "-B", str(ROOT / "tools/alatyr.py"), "branch-parity",
+            "--target", str(self.target), "--base", self.source, "--head", head, *scope],
+            capture_output=True, text=True, timeout=20)
+
+    def test_branch_parity_distinguishes_same_different_and_unavailable(self):
+        same = self.parity("HEAD")
+        self.assertEqual(same.returncode, 0, same.stderr)
+        self.assertEqual(json.loads(same.stdout)["head_revision"], self.source)
+        unresolved = self.parity("no-such-branch")
+        self.assertEqual(unresolved.returncode, 2, unresolved)
+        self.assertEqual(json.loads(unresolved.stdout)["state"], "unavailable")
+        lockfile = self.target / "package.lock"
+        lockfile.write_text("updated dependency\n")
+        (self.target / "outside.txt").write_text("changed auxiliary file\n")
+        self.commit("new content")
+        different = self.parity("HEAD", "--exclude", "outside.txt")
+        self.assertEqual(different.returncode, 1, different)
+        report = json.loads(different.stdout)
+        self.assertEqual(report["differences"], ["package.lock"])
+        self.assertEqual(report["excluded_difference_count"], 1)
+        self.assertFalse(report["authorization_granted"])
+
+    def test_branch_parity_refuses_an_empty_typo_scope(self):
+        missing = self.parity("HEAD", "--include", "typo")
+        self.assertEqual(missing.returncode, 2, missing)
+        self.assertEqual(json.loads(missing.stdout)["state"], "unavailable")
+
+    def test_branch_parity_requires_root_for_literal_selectors(self):
+        from inspect_branch_parity import compare
+
+        with self.assertRaisesRegex(ValueError, "worktree root"):
+            compare(self.target / "src", self.source, "HEAD", ["src"], [])
+
     def test_retired_paths_are_checked_on_candidate_even_if_unchanged(self):
         self.assertEqual(self.compare(self.source, absent_paths=["retired", "src/not-present"])["failures"], [])
         failures = self.compare(self.source, absent_paths=["outside.txt", "src"])["failures"]

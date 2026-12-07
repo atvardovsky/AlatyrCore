@@ -675,10 +675,10 @@ identity are checked locally without fetching or publishing. Consume that exact
 candidate commit or repeat the check. Selected-tree equality does not replace
 exact-commit closure, approval, remote-observation or post-publication checks.
 
-For branch promotion, include exact root files such as lockfiles and command
-owners when they are part of the parity contract. Repeat `--absent-path` for
-retired configuration or infrastructure paths that must not exist in the
-candidate. These selectors do not infer the complete release surface.
+For branch promotion, include required root lockfiles and command owners;
+repeat `--absent-path` for retired paths. Neither selected paths nor
+[branch parity](../docs/collaboration-worktrees.md#acknowledged-publication-handoff)
+infer release scope or replace acceptance.
 
 Two optional checks require a clean checkout at the exact candidate commit:
 
