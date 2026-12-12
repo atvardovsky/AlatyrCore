@@ -13,7 +13,7 @@ from pathlib import Path
 
 from adapter_health_views import tooling_comparison
 from target_adapter_validation.context import TargetRepositoryView
-from target_adapter_validation.worktree_routing import routing_issues
+from target_adapter_validation.worktree_routing import branch_policy, current_branch, literal_branch_ref, routing_issues
 from task_evidence_contract import task_schema
 from target_validation_support import GitEvidenceView, is_target_relative_path
 from yaml_support import safe_load
@@ -83,9 +83,35 @@ def _takeover_view(target, view, task_id, session_uid):
             "next_action": "review current request and ownership before any launch"}
 
 
+def checkout_roles(target: Path, manifest: dict, manifest_sha: str | None, publication_ref: str | None) -> dict:
+    from inspect_branch_parity import resolve
+
+    def observe(ref, role):
+        if not ref:
+            return {"ref": None, "revision": None, "state": "not-selected"}
+        try:
+            if ref != "HEAD" and not literal_branch_ref(target, ref):
+                raise ValueError("not a literal branch ref")
+            revision = resolve(target, ref, role)
+        except ValueError:
+            revision = None
+        return {"ref": ref, "revision": revision, "state": "observed-locally" if revision else "unavailable"}
+
+    canonical = branch_policy(manifest).get("alatyr_development_branch")
+    policy = observe(f"refs/heads/{canonical}" if isinstance(canonical, str) and canonical else None, "policy")
+    return {"policy_source": {"working_manifest": ".ai/alatyr.yaml" if manifest_sha else None,
+                              "manifest_sha256": manifest_sha, "declared_branch": policy,
+                              "matches_committed_policy": "not-checked"},
+            "execution_checkout": {"root": str(target), "branch": current_branch(target) or None,
+                                   **observe("HEAD", "execution")},
+            "publication_destination": observe(publication_ref, "publication"),
+            "live_remote_verified": False, "authority": "none"}
+
+
 def readiness(target: Path, source: Path | None = None, task_id: str | None = None,
               *, allow_detached: bool = False, takeover: bool = False,
-              session_uid: str | None = None, full_inventory: bool = False) -> dict:
+              session_uid: str | None = None, full_inventory: bool = False,
+              show_roles: bool = False, publication_ref: str | None = None) -> dict:
     target = target.resolve()
     view = TargetRepositoryView(target)
     issues = []
@@ -96,6 +122,7 @@ def readiness(target: Path, source: Path | None = None, task_id: str | None = No
     if takeover and full_inventory:
         raise ValueError("takeover and full inventory cannot be combined")
     manifest_data: dict = {}
+    manifest_sha = None
     source_path = None
     state_path = ".ai/assistant/installation-state.json"
     accepted = False
@@ -106,6 +133,7 @@ def readiness(target: Path, source: Path | None = None, task_id: str | None = No
         return any(issue.get("blocking", True) for issue in issues)
 
     def finish(inventory_scope: str) -> dict:
+        roles = checkout_roles(target, manifest_data, manifest_sha, publication_ref) if show_roles or publication_ref else None
         if view.finalize():
             issues.append({"code": "WORKTREE_INPUT_MUTATED", "path": ".ai/",
                            "next_action": "recheck changed prerequisite inputs before continuing"})
@@ -114,6 +142,7 @@ def readiness(target: Path, source: Path | None = None, task_id: str | None = No
                 "source": str(source_path) if source_path is not None else None,
                 "baseline": baseline, "task_bindings": bindings, "issues": issues,
                 "task_inventory_scope": inventory_scope,
+                **({"checkout_roles": roles} if roles is not None else {}),
                 **({"takeover": takeover_view} if takeover else {}),
                 "authorization_granted": False, "acceptance_granted": False,
                 "limitation": "Prerequisite identities only, not content integrity, semantic readiness, permission or full adapter validation."}
@@ -121,6 +150,7 @@ def readiness(target: Path, source: Path | None = None, task_id: str | None = No
         manifest = view.read_bytes_result(target / ".ai/alatyr.yaml", max_bytes=512 * 1024)
         data = safe_load(manifest.value.decode("utf-8")) if manifest.value is not None else None
         manifest_data = data if isinstance(data, dict) else {}
+        manifest_sha = manifest.digest if isinstance(data, dict) else None
         installation = data.get("installation") if isinstance(data, dict) else None
         route = installation.get("state_record") if isinstance(installation, dict) else None
         if isinstance(route, str) and is_target_relative_path(route):
@@ -273,6 +303,8 @@ def main() -> int:
     mode.add_argument("--takeover", action="store_true", help="Inspect a selected task handoff without adopting authority.")
     mode.add_argument("--full-inventory", action="store_true", help="Inspect task bindings even when prerequisites are blocked.")
     parser.add_argument("--session-uid")
+    parser.add_argument("--checkout-roles", action="store_true", help="Show separate local policy, execution and publication identities.")
+    parser.add_argument("--publication-ref", help="Observe an explicit local branch or remote-tracking ref; never fetch.")
     parser.add_argument(
         "--allow-detached",
         action="store_true",
@@ -280,10 +312,12 @@ def main() -> int:
     )
     args = parser.parse_args()
     try:
+        if args.publication_ref is not None and not literal_branch_ref(args.target, args.publication_ref):
+            raise ValueError("publication ref must be a literal full local branch or remote-tracking ref")
         report = readiness(
             args.target, args.framework_source, args.task_id,
             allow_detached=args.allow_detached, takeover=args.takeover, session_uid=args.session_uid,
-            full_inventory=args.full_inventory,
+            full_inventory=args.full_inventory, show_roles=args.checkout_roles, publication_ref=args.publication_ref,
         )
         print(json.dumps(report, indent=2))
         return 1 if args.require_ready and report["state"] != "ready-for-context-review" else 0

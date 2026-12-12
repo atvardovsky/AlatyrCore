@@ -13,6 +13,7 @@ from target_adapter_validation.context import TargetRepositoryView
 from target_validation_support import is_placeholder, is_target_relative_path, is_unresolved_value
 from yaml_support import safe_load
 from resource_access import resource_failures, effect_resource_failures
+from test_harness_contract import BUILD_PREREQUISITE, qualified_build, runtime_build_input
 
 SCHEMA = Path(__file__).resolve().parents[1] / "schemas/test-execution-contract.schema.json"
 BINDING = {"policy": ".ai/project/testing/test-first-policy.json", "timing": "target-policy",
@@ -141,7 +142,14 @@ def review_execution_request(context, target: Path, brief: dict, action: dict, m
             raise ValueError("pre-run evidence input is stale: " + selected)
     if command["execution"]["suite_scope"] == "full" and run["scope"] != "broad":
         raise ValueError("a full registered suite must consume the broad-run budget")
+    build = runtime_build_input(execution)
+    if build is not None:
+        _, manifest, digest = qualified_build(context, {"path": build, "sha256": record["input_sha256"].get(build)},
+                                              record, execution)
+        bindings[manifest] = digest
     result = {"command_id": command["id"], "argv": argv, "kind": execution["kind"],
+              "proof_boundary": execution["proof_boundary"], "suite_scope": execution["suite_scope"],
+              "environment": execution["environment"],
               "input_sha256": bindings, "authorization_provenance": "caller-declared-not-authenticated"}
     markers = [item for item in execution["prerequisites"] if item.startswith("alatyr:validation-lane:")]
     if markers or "lane_retry" in run:
@@ -276,6 +284,13 @@ class TestExecutionContract:
                     failures.append(f"{command['id']}: {effect} requires environment {environment}")
             if execution["kind"] == "automated-test" and execution["proof_boundary"] == "manual":
                 failures.append(f"{command['id']}: automated tests cannot declare manual proof")
+            if any(item.startswith(BUILD_PREREQUISITE) for item in execution["prerequisites"]):
+                try:
+                    if contract["schema_version"] != 4:
+                        raise ValueError("runtime build prerequisite requires execution contract version 4")
+                    runtime_build_input(execution)
+                except ValueError as exc:
+                    failures.append(f"{command['id']}: {exc}")
         if any(not is_target_relative_path(p) for p in paths):
             failures.append("policy, matrix, configuration and evidence paths must be contained target-relative paths")
         command_texts = [
@@ -344,6 +359,13 @@ class TestExecutionContract:
         if counts["executed"] > 0 and record["result_artifact"] is None:
             failures.append("executed tests require a digest-bound result artifact")
         required = set(execution["configuration_paths"]) | selected
+        try:
+            build = runtime_build_input(execution)
+        except ValueError as exc:
+            failures.append(str(exc))
+            build = None
+        if build is not None:
+            required.add(build)
         if execution_contract["canonical_coverage_matrix"] is not None:
             required.add(execution_contract["canonical_coverage_matrix"])
         if not required <= set(record["input_sha256"]):

@@ -620,8 +620,10 @@ def handle(target: Path, provider: str, event: str, payload: dict, *,
             raise ValueError("lifecycle native evidence expired during evaluation; use procedural review")
         if state["status"] == "bound" and not binding_current(state["binding"], policy, raw_policy, final_time):
             result = decision("review-required", "Lifecycle binding expired during evaluation; inspect only.", block=True)
-        if "terminal_valid_until" in result and not result["terminal_valid_after"] <= final_time <= result["terminal_valid_until"]:
-            result = decision("request-review-required", "Terminal prerequisite expired before checkpoint delivery; inspect only.", block=True)
+        if "terminal_valid_until" in result:
+            from action_prerequisites import terminal_window_current
+            if not terminal_window_current(result, final_time):
+                result = decision("request-review-required", "Terminal prerequisite expired before checkpoint delivery; inspect only.", block=True)
         result["emit_native_block"] = active and (
             (event == "before-action" and result["checkpoint_required"])
             or (reminder and result["status"] == "unfinished" and state["status"] == "bound"))

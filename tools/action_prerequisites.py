@@ -13,6 +13,12 @@ from request_values import fields, integer, strings, text
 MAX_RULES = 16
 
 
+def terminal_window_current(review: dict, now: float) -> bool:
+    """Recheck the reviewed intersection, including after a blocking probe."""
+    return ("terminal_valid_until" not in review
+            or review["terminal_valid_after"] <= now <= review["terminal_valid_until"])
+
+
 def parse_terminal_control(value: object, brief: dict) -> dict:
     control = fields(value, {"schema_version", "rules"}, "terminal_control")
     if type(control["schema_version"]) is not int or control["schema_version"] != 1:

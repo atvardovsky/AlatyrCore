@@ -200,17 +200,15 @@ def render_text(payload: dict[str, Any], *, mode: str = "doctor") -> str:
     findings = [
         item for item in payload.get("findings", []) if isinstance(item, dict)
     ]
-    blocking = [
-        item for item in findings if item.get("level") == "error"
-        or (
-            item.get("level") == "warning"
-            and item.get("code") in BLOCKING_WARNING_CODES
-        )
-    ]
-    attention = [
-        item for item in findings
-        if item.get("level") == "warning" and item not in blocking
-    ]
+    blocking, attention = [], []
+    for item in findings:
+        level = item.get("level")
+        if level == "error" or (level == "warning" and item.get("code") in BLOCKING_WARNING_CODES):
+            blocking.append(item)
+        elif level == "warning":
+            attention.append(item)
+    current_task = payload.get("current_task")
+    task_id = current_task.get("task_id") if isinstance(current_task, dict) else None
     repairs = health.get("repair_operations") or []
     advisory = payload.get("capability_advisory", {})
     accepted = placeholder.get("acceptance_eligible") is True
@@ -347,7 +345,7 @@ def render_text(payload: dict[str, Any], *, mode: str = "doctor") -> str:
     if blocking:
         lines.append("")
         lines.append("Blocking findings:")
-        groups = finding_groups(blocking)
+        groups = finding_groups(blocking, task_id=task_id)
         lines.extend(finding_line(item) + (f" ({item['count']} findings; full details in JSON)" if item["count"] > 1 else "") for item in groups[:5])
         if len(groups) > 5:
             lines.append(f"Additional blocking groups: {len(groups) - 5}")
@@ -363,7 +361,7 @@ def render_text(payload: dict[str, Any], *, mode: str = "doctor") -> str:
     if attention:
         lines.append("")
         lines.append("Attention findings:")
-        groups = finding_groups(attention)
+        groups = finding_groups(attention, task_id=task_id)
         lines.extend(finding_line(item) + (f" ({item['count']} findings; full details in JSON)" if item["count"] > 1 else "") for item in groups[:5])
         if len(groups) > 5:
             lines.append(f"Additional attention groups: {len(groups) - 5}")

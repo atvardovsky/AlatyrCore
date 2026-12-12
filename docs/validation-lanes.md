@@ -52,6 +52,14 @@ argv, policy, selected input hashes and process environment.
 The registered read-only probe runs first with no setup effects declared. It
 returns `{"schema_version":1,"cases":[...]}`; the exact case set must match
 before the runner starts. Use an empty set for a build or other non-test check.
+Resolve cheap lint, case selection, fixture readiness and release-input checks
+before allocating the build. Registered terminal prerequisites are rechecked
+after discovery and before the dependent child starts; an expired receipt
+requires review, not an automatic retry.
+For managed support generation, use the existing transactional
+`finalize-support --write` with current-scope authorization. It rechecks its
+authoring inputs under the writer lock. Do not sequence an independent write
+after a failed advisory preflight.
 Each probe can use at most 30 seconds of the attempt window. For adopted lanes,
 the declared `estimated_seconds` is a hard attempt cap. Collect full native
 errors outside the compact gate output.
@@ -101,6 +109,26 @@ set. An identical current receipt and exact binding can return
 `artifact-available` after verification instead of running the build.
 Move or reconcile a stale receipt before requesting a rebuild. This reports
 the build artifact only; no test was run or accepted.
+
+For an already built candidate, a source-stable version 4 automated test with
+material harness inputs and writable service and port claims can opt in through
+`alatyr:runtime-build:<target-relative-receipt-path>` in its registered command
+prerequisites. Bind that receipt in the pre-run test evidence and include its
+artifact manifest in the reviewed context. Reuse the same qualified build
+receipt from the build lane. It is captured in test-time harness stability, not
+in the receipt's own material build inputs. Guarded
+launch verifies the receipt, execution revision, input hashes and manifest.
+The result must report the same bound receipt and the observed served build.
+At the harness observation pointer, supply
+`{kind, harness_sha256, build, observed_build_id, resources}` with kind
+`alatyr-runtime-harness-v1`. The `build` path/SHA-256 selects the ignored receipt
+`{record_kind, repository_revision, build_id, inputs, artifact}` of kind
+`target-qualified-build`. Bind the execution revision, all material harness
+and configuration input hashes, and the distinct artifact manifest path/SHA-256.
+The runner reports the served build identity and writable service and port
+claims. Legacy scalar observations are supported outside this opt-in mode.
+Core checks bindings; the target verifier checks the artifact payload,
+manifest completeness and ownership of the listener.
 
 This is local cooperation, not host-wide process interception, resource
 reservation across independent clones, or a sandbox for target commands.

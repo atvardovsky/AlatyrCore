@@ -90,6 +90,19 @@ class HealthViewTests(unittest.TestCase):
         self.assertIn("OTHER_BLOCKER", text)
         self.assertEqual(findings, before)
 
+    def test_selected_task_binding_ranks_first_without_collapsing_distinct_digests(self):
+        def row(path, task, digest):
+            return {"level": "warning", "code": "STALE_EVIDENCE", "path": path, "message": path,
+                    "details": {"task_id": task, "evidence_binding": {"path": "owner.json", "sha256": digest}}}
+        findings = [row("different.json", "other", "1" * 64), row("other.json", "other", "2" * 64),
+                    row("selected.json", "selected", "2" * 64)]
+        original = copy.deepcopy(findings)
+        groups = finding_groups(findings, task_id="selected")
+        self.assertEqual([g["finding_indexes"] for g in groups], [[1, 2], [0]])
+        self.assertEqual(groups[0]["selected_task_count"], 1)
+        self.assertEqual(groups[0]["path"], "owner.json")
+        self.assertEqual(findings, original)
+
     def test_comparison_distinguishes_versions_without_waiving_findings(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory).resolve(); source = root / "source"; source.mkdir()

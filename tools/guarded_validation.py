@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 from project_evidence import ProjectEvidence
@@ -13,7 +14,7 @@ from test_execution_contract import REPAIR_POLICY as POLICY
 POLICY = ".ai/project/testing/test-first-policy.json"
 
 
-def _confirm_current(target, payload, task_id, snapshot):
+def _confirm_current(target, payload, task_id, snapshot, review):
     from lifecycle_checkpoints import session_status
     from team_task_control import task_holds
     from target_adapter_validation.context import TargetRepositoryView
@@ -28,6 +29,10 @@ def _confirm_current(target, payload, task_id, snapshot):
     state = session_status(target, payload["session_id"])
     if state["status"] != "bound" or state.get("request_id") != payload["alatyr_action"]["request_id"]:
         raise ValueError("request was interrupted, ended or expired before launch")
+    if "terminal_valid_until" in review:
+        from action_prerequisites import terminal_window_current
+        if not terminal_window_current(review, time.time()):
+            raise ValueError("terminal prerequisite expired before launch")
 
 
 def run_validation(target: Path, provider: str, payload: dict, argv: list[str], *, runner=None) -> dict:
@@ -51,7 +56,7 @@ def run_validation(target: Path, provider: str, payload: dict, argv: list[str], 
                 if hashlib.sha256(snapshot.exact(path)).hexdigest() != expected:
                     raise ValueError("validation input changed before launch: " + path)
             def recheck():
-                _confirm_current(target, payload, action["task_id"], snapshot)
+                _confirm_current(target, payload, action["task_id"], snapshot, result)
 
             if "lane" in selected:
                 from validation_lane import run_lane

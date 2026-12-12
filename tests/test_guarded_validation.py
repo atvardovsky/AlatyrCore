@@ -386,7 +386,7 @@ class GuardedValidationTests(RequestLifecycleFixture):
             self.assertTrue(result["checkpoint_required"], result)
             self.assertFalse((self.target / "child-started.txt").exists())
 
-    def test_harness_prerequisite_blocks_actual_child_without_a_current_passed_receipt(self):
+    def bind_harness_prerequisite(self, max_age=900):
         def bound(path, value):
             self.put(path, value)
             return {"path": path, "sha256": hashlib.sha256((self.target / path).read_bytes()).hexdigest()}
@@ -406,9 +406,14 @@ class GuardedValidationTests(RequestLifecycleFixture):
         self.brief.update(schema_version=3, focus_control=None, terminal_control={"schema_version": 1, "rules": [
             {"id": "syntax-before-browser", "phase": "validation", "validation_command_id": "unit", "effects": [],
              "proof_id": proof["id"], "command_id": "native-syntax", "receipt": evidence,
-             "candidate": candidate, "environment": environment, "max_age_seconds": 900}]})
-        self.additional_context = [r["path"] for r in (candidate, environment, output, evidence)]
+             "candidate": candidate, "environment": environment, "max_age_seconds": max_age}]})
+        self.additional_context = getattr(self, "additional_context", []) + [
+            r["path"] for r in (candidate, environment, output, evidence)]
         self.prepare()
+        return receipt, bound
+
+    def test_harness_prerequisite_blocks_actual_child_without_a_current_passed_receipt(self):
+        receipt, bound = self.bind_harness_prerequisite()
         code, result = self.launch(delegate=True)
         self.assertEqual(code, 0, result)
         (self.target / "child-started.txt").unlink()
@@ -419,3 +424,50 @@ class GuardedValidationTests(RequestLifecycleFixture):
         self.assertNotEqual(code, 0, result)
         self.assertFalse((self.target / "child-started.txt").exists())
         self.assertIn("terminal prerequisite", result["reason"])
+
+    def test_lane_rechecks_prerequisite_after_discovery_before_starting_the_child(self):
+        self.opt_in_lane()
+        probe = next(command for command in self.testing["commands"] if command["id"] == "discover")
+        probe["argv"][-1] = "import time; time.sleep(6); " + probe["argv"][-1]
+        self.bind_harness_prerequisite(max_age=5)
+
+        code, result = self.launch(delegate=True)
+
+        self.assertNotEqual(code, 0, result)
+        self.assertGreaterEqual(result["duration_seconds"], 6)
+        self.assertEqual(result["status"], "launch-blocked")
+        self.assertIn("terminal prerequisite expired before launch", result["reason"])
+        self.assertFalse(result["command_started"])
+        self.assertFalse((self.target / "child-started.txt").exists())
+
+    def test_registered_runtime_build_is_checked_before_the_child_starts(self):
+        self.opt_in_lane()
+        execution = self.testing["commands"][0]["execution"]
+        execution.update(harness_inputs=["test.cfg"], source_stability="required", proof_boundary="end-to-end")
+        execution["prerequisites"].append("alatyr:runtime-build:build-receipt.json")
+        execution["resources"].extend({"kind": kind, "id": "fixture-" + kind, "namespace": None,
+                                       "access": "exclusive", "isolation": "shared"} for kind in ("service", "port"))
+        self.testing["execution_contract"]["schema_version"] = 4
+        self.record.update(schema_version=4, proof_boundary="end-to-end", resources=execution["resources"])
+        self.additional_context += ["build-receipt.json", "build-manifest.txt"]
+        self.put("build-manifest.txt", b"built content")
+        self.put("build-receipt.json", {"record_kind": "target-qualified-build", "repository_revision": self.result,
+                 "build_id": "candidate-1", "inputs": {"test.cfg": self.record["input_sha256"]["test.cfg"]},
+                 "artifact": {"path": "build-manifest.txt", "sha256": hashlib.sha256(b"built content").hexdigest()}})
+        self.record["input_sha256"]["build-receipt.json"] = hashlib.sha256(
+            (self.target / "build-receipt.json").read_bytes()).hexdigest()
+
+        self.put("build-manifest.txt", b"wrong content")
+        self.prepare()
+        code, result = self.launch(delegate=True)
+        self.assertNotEqual(code, 0, result)
+        self.assertIn("artifact manifest", result["reason"])
+        self.assertFalse((self.target / "child-started.txt").exists())
+
+        self.put("build-manifest.txt", b"built content")
+        self.prepare()
+        code, result = self.launch(delegate=True)
+        self.assertEqual(code, 0, result)
+        self.assertTrue(result["command_started"])
+        self.assertEqual(result["validation_command"]["proof_boundary"], "end-to-end")
+        self.assertFalse(result["acceptance_granted"])

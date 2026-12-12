@@ -21,7 +21,7 @@ from session_presence_store import git_identity, safe_hub
 from support_write_transaction import read_output, replace_output, safe_output
 from validation_lane_policy import MAX_BYTES, STATES, case_ids
 
-OUTCOMES = {"running", "discovery-failed", "execution-failed", "unverified", "finished", "cleanup-failed"}
+OUTCOMES = {"running", "discovery-failed", "launch-blocked", "execution-failed", "unverified", "finished", "cleanup-failed"}
 
 
 def _encode(value):
@@ -170,6 +170,7 @@ def _execute(hub, path, raw, history, target, lane, argv, result, recheck, verif
     start = time.monotonic()
     try:
         _probe(lane["probe_argv"], target, environment, deadline, lane["cases"])
+        outcome = "launch-blocked"
         recheck()
         remaining = deadline - time.monotonic()
         if remaining <= 0:
@@ -208,7 +209,8 @@ def _execute(hub, path, raw, history, target, lane, argv, result, recheck, verif
             details["artifact"] = {"path": artifact["receipt"], "sha256": digest}
             outcome = "finished"
     except (OSError, ValueError, RuntimeError, subprocess.SubprocessError, KeyboardInterrupt) as exc:
-        outcome = "unverified" if started or isinstance(exc, (subprocess.TimeoutExpired, KeyboardInterrupt)) else "discovery-failed"
+        if started or isinstance(exc, (subprocess.TimeoutExpired, KeyboardInterrupt)):
+            outcome = "unverified"
         details["reason"] = ("owned validation timed out or was interrupted; verify cleanup before retry"
                              if isinstance(exc, (subprocess.TimeoutExpired, KeyboardInterrupt)) else str(exc)[:400])
     finally:

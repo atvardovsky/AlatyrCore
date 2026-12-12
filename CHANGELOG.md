@@ -7,6 +7,11 @@
   selected task, and report unavailable or stale canonical destinations.
 - Add read-only branch parity with explicit local commits and product scope;
   missing refs and failed comparisons cannot report agreement.
+- Recheck terminal receipt deadlines after validation discovery and before
+  child launch. Opt-in runtime build checks bind launch and the observed served
+  artifact to the same qualified receipt without reusing test results.
+- Report policy, execution and publication checkout identities separately and
+  prioritize explicitly linked task findings without changing acceptance.
 
 ## 0.1.0-alpha.147 - 2026-12-05
 

@@ -150,6 +150,43 @@ class HarnessContractTests(unittest.TestCase):
             self.write(root, "build-manifest.txt", "changed")
             self.assertTrue(any("artifact manifest" in finding.message for finding in self.errors(root)))
 
+            self.write(root, "build-manifest.txt", "standalone build output")
+            execution["prerequisites"].append("alatyr:runtime-build:build-receipt.json")
+            self.write(root, path, policy)
+            record["policy_sha256"] = sha(path)
+            record["input_sha256"]["build-receipt.json"] = sha("build-receipt.json")
+            for snapshot in artifact["stability"].values():
+                snapshot["build-receipt.json"] = sha("build-receipt.json")
+            identity = harness_digest(TargetRepositoryView(root), record, execution, path)
+            record["harness_identity"]["sha256"] = artifact["harness"]["harness_sha256"] = identity
+            save(receipt)
+            self.assertEqual(self.errors(root), [])
+            swapped = copy.deepcopy(artifact)
+            swapped["stability"]["before"]["build-receipt.json"] = "0" * 64
+            self.save(root, record, swapped)
+            self.assertTrue(any("input stability changed" in finding.message for finding in self.errors(root)))
+            downgraded = {**artifact, "harness": identity}
+            self.save(root, record, downgraded)
+            self.assertTrue(any("observed served build" in finding.message for finding in self.errors(root)))
+            self.write(root, "alternate-build.json", receipt)
+            wrong = copy.deepcopy(artifact)
+            wrong["harness"]["build"] = {"path": "alternate-build.json", "sha256": sha("alternate-build.json")}
+            self.save(root, record, wrong)
+            self.assertTrue(any("registered execution input" in finding.message for finding in self.errors(root)))
+
+    def test_runtime_build_prerequisite_rejects_malformed_resource_rows(self):
+        policy = fixtures.policy()
+        policy["execution_contract"]["schema_version"] = 4
+        execution = policy["commands"][0]["execution"]
+        execution.update(prerequisites=["alatyr:runtime-build:build-receipt.json"],
+                         source_stability="required", harness_inputs=["test.cfg"])
+        for resource in ({}, {"kind": [], "access": []}, {"kind": "service", "access": "read"}):
+            with self.subTest(resource=resource):
+                execution["resources"] = [resource]
+                failures = TestExecutionContract().policy_failures(policy)
+                self.assertTrue(any("runtime build prerequisite needs declared writable service and port" in item
+                                    for item in failures), failures)
+
     def test_registered_source_stability_missing_and_malformed_observations(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory).resolve(); policy, record, artifact = self.prepare_stability(root)

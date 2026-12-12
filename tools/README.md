@@ -293,19 +293,14 @@ schema/template comparison prefers the exact installed pin over version history.
 
 `publish-task` previews one active model, derived projection and index binding.
 
-See [Worktree Collaboration Helpers](../docs/collaboration-worktrees.md) for
-worktree prerequisites, reviewed handoffs, exact restoration, publication
-acknowledgements and per-host build planning. These helpers add no bootstrap
-context, permission or acceptance. `worktree-preflight` normally skips inventory
-on blockers, retaining selected task diagnostics where the worktree route is
-known. Use the source CLI's `--full-inventory` for all task diagnostics.
-`restore-task` writes ignored bytes only with `--write`.
-When `branch_policy.alatyr_development_branch` is configured, the preflight also
-reports `WORKTREE_ROUTING_REQUIRED`, `WORKTREE_PATH_MISSING`,
-`WORKTREE_PATH_INVALID` or `WORKTREE_CANONICAL_UNAVAILABLE` for a detached,
-stale, reused or missing development worktree. `--allow-detached` is
-inspection-only for release/tag checkouts and does not make them
-adapter-acceptance worktrees.
+[Worktree helpers](../docs/collaboration-worktrees.md) add no bootstrap,
+permission or acceptance. Preflight stops inventory on routing blockers;
+`--full-inventory` requests all task diagnostics. `--checkout-roles` separates
+working policy, execution and optional `--publication-ref refs/remotes/origin/release`
+(local observation only). Doctor groups bound inputs without changing findings.
+`--allow-detached` is inspection-only; `restore-task` writes ignored bytes only
+with `--write`.
+
 It reads a separate ignored draft, validates the canonical schema and header,
 and keeps unresolved proof and pending reviews unchanged. New tasks also need
 an explicit `--registration` draft matching the active-task index entry shape.
@@ -726,17 +721,8 @@ policy's expected value on an accepted command, not simply have equal values.
 For browser suites, review the spec against the real page and runtime contract
 first; run the repaired batch using a target-owned isolated lane.
 
-An execution-contract-4 harness with required source stability may supply
-`{kind, harness_sha256, build, observed_build_id, resources}` at its existing
-harness observation pointer. Use kind `alatyr-runtime-harness-v1`. The
-`build` path/SHA-256 selects an ignored JSON receipt with
-`{record_kind, repository_revision, build_id, inputs, artifact}`. Use kind
-`target-qualified-build`, the execution revision, all material harness and
-configuration input hashes, and a separate artifact manifest path/SHA-256.
-The target runner reports the served build identity and claimed writable
-service and port resources. Core checks bindings, not live process ownership
-or completeness of a target's build manifest. Existing scalar harness
-observations remain supported.
+Version 4 source-stable harnesses can bind an observed served build.
+See [build receipts and observations](../docs/validation-lanes.md#artifact-reuse).
 
 ## Cross-Platform Entry Point
 

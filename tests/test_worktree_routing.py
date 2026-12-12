@@ -241,5 +241,23 @@ class WorktreeRoutingTests(unittest.TestCase):
         )
 
 
+    def test_explicit_checkout_roles_do_not_choose_or_publish_a_worktree(self) -> None:
+        self.canonical_worktree()
+        git(self.target, "branch", "release")
+        before = git(self.target, "status", "--porcelain")
+        report = readiness(self.target, show_roles=True, publication_ref="refs/heads/release")
+        roles = report["checkout_roles"]
+        self.assertEqual(roles["policy_source"]["declared_branch"]["ref"], "refs/heads/preDev-alatyr")
+        self.assertEqual(roles["policy_source"]["matches_committed_policy"], "not-checked")
+        self.assertEqual(roles["execution_checkout"]["branch"], "main")
+        self.assertEqual(roles["publication_destination"]["ref"], "refs/heads/release")
+        self.assertEqual(roles["publication_destination"]["revision"], git(self.target, "rev-parse", "refs/heads/release"))
+        self.assertFalse(roles["live_remote_verified"])
+        self.assertFalse(report["authorization_granted"])
+        self.assertEqual(git(self.target, "status", "--porcelain"), before)
+        malformed = readiness(self.target, publication_ref="refs/heads/release^{commit}")
+        self.assertEqual(malformed["checkout_roles"]["publication_destination"]["state"], "unavailable")
+
+
 if __name__ == "__main__":
     unittest.main()

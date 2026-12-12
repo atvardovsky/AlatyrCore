@@ -38,6 +38,12 @@ def branch_exists(target: Path, branch: str) -> bool:
     return result.returncode == 0
 
 
+def literal_branch_ref(target: Path, ref: str) -> bool:
+    return (ref.startswith(("refs/heads/", "refs/remotes/"))
+            and len(ref) <= 1024 and "\0" not in ref
+            and _git(target, "check-ref-format", ref).returncode == 0)
+
+
 def worktrees(target: Path) -> list[WorktreeRecord]:
     result = _git(target, "worktree", "list", "--porcelain")
     if result.returncode != 0:

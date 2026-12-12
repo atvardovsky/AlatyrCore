@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from pathlib import Path
 from typing import Any
 
@@ -54,15 +55,34 @@ def tooling_comparison(view: TargetRepositoryView, source: Path) -> dict[str, An
             "limitation": "Versions, observed revision and selected reader format only, not complete installed/producer integrity or semantic compatibility. Unknown identity stays unverified; no findings are waived."}
 
 
-def finding_groups(findings: list[dict[str, Any]]) -> list[dict[str, Any]]:
+def finding_groups(findings: list[dict[str, Any]], *, task_id: str | None = None,
+                   by_input: bool = True) -> list[dict[str, Any]]:
     groups: dict[tuple[Any, ...], dict[str, Any]] = {}
     for index, item in enumerate(findings):
-        key = (item["level"], item["code"], item.get("path"))
+        details = item.get("details")
+        details = details if isinstance(details, dict) else {}
+        path, digest = finding_input(details) if by_input else (None, None)
+        key = (item["level"], item["code"], path or item.get("path"), digest)
         group = groups.setdefault(key, {"level": key[0], "code": key[1], "path": key[2],
-                                        "message": item["message"], "count": 0, "finding_indexes": []})
+                                        "message": item["message"], "count": 0, "finding_indexes": [],
+                                        "selected_task_count": 0})
         group["count"] += 1
+        group["selected_task_count"] += int(task_id is not None and details.get("task_id") == task_id)
         group["finding_indexes"].append(index)
-    return list(groups.values())
+    return [group for group in groups.values() if group["selected_task_count"]] + [
+        group for group in groups.values() if not group["selected_task_count"]]
+
+
+def finding_input(details: dict) -> tuple[str | None, str | None]:
+    # Use only structured bindings emitted by validators, not paths parsed from messages.
+    for key in ("runtime_binding", "evidence_binding"):
+        binding = details.get(key)
+        if isinstance(binding, dict):
+            path, digest = binding.get("path"), binding.get("sha256")
+            if (isinstance(path, str) and is_target_relative_path(path)
+                    and isinstance(digest, str) and re.fullmatch(r"[a-f0-9]{64}", digest)):
+                return path, digest
+    return None, None
 
 
 def repair_plan(view: TargetRepositoryView, findings: list[dict[str, Any]]) -> dict[str, Any]:
@@ -137,7 +157,7 @@ def repair_plan(view: TargetRepositoryView, findings: list[dict[str, Any]]) -> d
                           "requires": ["worktree-preflight", "current-scope-modify-authorization"],
                           "explanation": "Recover only the registered bytes; another model version is not evidence recovery. Recheck freshness and authorization before work."})
     prerequisite_ids = [step["id"] for step in steps]
-    grouped = finding_groups(findings)
+    grouped = finding_groups(findings, by_input=False)
     historical = [group for group in grouped if group["level"] != "error" and any(token in group["code"] for token in ("HISTORICAL", "SNAPSHOT"))]
     for group in grouped:
         if group["level"] != "error":
