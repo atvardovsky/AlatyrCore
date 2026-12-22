@@ -1040,7 +1040,8 @@ The stable command set is:
   approval archive digest index
 - `render-package-index`: checks or explicitly refreshes compact package
   projections, including shard digest and count descriptors
-- `finalize-support`: checks or transactionally refreshes generated approval,
+- `finalize-support`: [checks a merge candidate](../docs/collaboration-worktrees.md#check-merged-support)
+  or checks and transactionally refreshes generated approval,
   package, enabled default consistency reverse-index, entry, context, bootstrap,
   and support-state surfaces, then runs
   canonical full validation; write failure restores generated files

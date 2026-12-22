@@ -105,6 +105,10 @@ class TaskUpdateTests(unittest.TestCase):
         result = takeover_tasks(records, "parent")
         self.assertEqual([row["task_id"] for row in result], ["parent", "dep"])
         self.assertEqual(result[1]["hold"], "task-not-runnable")
+        records["dep"][1].update(status="merge-ready", blockers=[])
+        self.assertEqual(takeover_tasks(records, "parent")[1]["hold"], "dependency-not-complete")
+        records["dep"][1]["status"] = "complete"
+        self.assertIsNone(takeover_tasks(records, "parent")[1]["hold"])
         records["dep"][1]["dependencies"] = ["parent"]
         with self.assertRaisesRegex(ValueError, "dependency cycle"):
             takeover_tasks(records, "parent")

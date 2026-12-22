@@ -79,7 +79,7 @@
     {
       "path": "framework/catalog/collaboration/context-index.json",
       "rule_ids": [],
-      "sha256": "9093c706dd52cb9ff06e20748a1b7e29d3e19255f80e6a4765b88966942d063a"
+      "sha256": "ec6746458c416fda1929fdd003575f516e890b1b29e79572a50f51fa24bbfcbf"
     },
     {
       "path": "framework/catalog/core/context-index.json",
@@ -140,7 +140,7 @@
     {
       "path": "framework/context-index.json",
       "rule_ids": [],
-      "sha256": "cb4f12473d49c45066cd107a2730ed5ca75c29471745052bb2d266cfcc609a2f"
+      "sha256": "43ee3d8375ff0a3ea98fe1ecd075721477da7393099c7fd85b25a20da9f46097"
     },
     {
       "path": "framework/context-profiles.md",
@@ -424,7 +424,7 @@
       "rule_ids": [
         "ALATYR-TEAM-001"
       ],
-      "sha256": "d9f489af95d9d7b473085f1a36f8b04bee3f06a230b6adfe0fd0880b0fc2567c"
+      "sha256": "05e2fa27effdfee2693e8c4803cfe3cda2acc86fa956f4b4875bd687802ec70d"
     },
     {
       "path": "framework/test-delivery-efficiency.md",
@@ -456,8 +456,8 @@
       "sha256": "dc1b84f72ca465f735d51ee5de02d3c26fd8054688556b4f11c1663eddc239da"
     }
   ],
-  "framework_version": "0.1.0-alpha.147",
+  "framework_version": "0.1.0-alpha.148",
   "inventory_kind": "alatyr-framework-files",
   "schema_version": 1,
-  "template_version": 142
+  "template_version": 143
 }

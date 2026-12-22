@@ -136,8 +136,9 @@ def build_parser() -> argparse.ArgumentParser:
     mode = finalize.add_mutually_exclusive_group()
     mode.add_argument("--write", action="store_true")
     mode.add_argument("--preflight", action="store_true")
+    mode.add_argument("--merge-candidate", action=Once)
     finalize.add_argument("--migration-staging", action="store_true")
-    finalize.add_argument("--diff-ref")
+    finalize.add_argument("--diff-ref", action=Once)
     finalize.add_argument("--approval-record", action="append", default=[])
     finalize.add_argument("--change-package", action="append", default=[])
     finalize.add_argument("--historical-evidence-index", type=Path, action=Once)
@@ -237,6 +238,8 @@ def canonical_arguments(args: argparse.Namespace, target: Path, source: Path) ->
     command = ["finalize-support", "--target", str(target)]
     if getattr(args, "preflight", False):
         command.append("--preflight")
+    if getattr(args, "merge_candidate", None) is not None:
+        command.extend(["--merge-candidate", args.merge_candidate])
     if args.write:
         command.append("--write")
     if args.migration_staging:

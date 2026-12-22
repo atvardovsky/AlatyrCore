@@ -736,8 +736,8 @@
         "ALATYR-CONTEXT-001",
         "ALATYR-DELEGATION-001"
       ],
-      "estimated_words": 429,
-      "content_digest": "sha256:cf2e73fca2230e98f97dbc6a2aca1d40963031cb3021edf4869c0382efc64f55"
+      "estimated_words": 488,
+      "content_digest": "sha256:6654b6ffc8bce382089312c9444801ba36f575fa5e71bc9631cf4fd9a3add584"
     },
     {
       "id": "assistant.content.flows-team-task-coordination-flow-md",

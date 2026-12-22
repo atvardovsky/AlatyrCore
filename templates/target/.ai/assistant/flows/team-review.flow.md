@@ -50,18 +50,23 @@ For `Alatyr merge check {TASK_ID}`:
 3. Verify complete changed-path approval scope when protected changes apply.
 4. Verify task dependencies, concurrent overlap, required reviews, handoff
    acceptance, validation, generated artifacts, and residual-risk ownership.
-5. Classify the task as `merge-ready`, `attention`, `blocked`, or
-   `unverified`.
-6. Return `merge-ready` only at the reviewed revision. Persist it only through
-   a separately permitted adapter-only checkpoint or target backend update.
-   Any diff, base, approval, dependency, or relevant concurrent-task change
-   invalidates it.
+5. Review the combined diff and cite canonical owners. In Git, require trusted
+   Core's `finalize-support --merge-candidate` readiness mode. Supply the external
+   review and live task/revision bindings. Never mint your own pin. A structural pass, branch
+   tests, or stored status is not readiness. Other backends need equivalent
+   target-owned evidence.
+6. Report `merge-ready` only from the successful live decision. Missing
+   evidence is `unverified`; unresolved conflicts or validation failures block.
+7. Retain the result outside the candidate. A separately authorized backend
+   transition must compare the task revision with current state. Changed refs,
+   reviews, approvals, dependencies, or overlap invalidate readiness.
 
 Merge readiness is evidence, not a universal authorization to merge.
 
 ## Final Evidence
 
-Report task and reviewer IDs, head/base revisions, changed facts, active-task
+Report task and reviewer IDs, head/base/candidate revisions, readiness result
+and review binding, changed facts, active-task
 overlap, task/backend record revisions, required reviews, authority/separation,
 approval coverage, validation, logical integrity, handoff/checkpoint state,
 readiness classification, blockers, residual risk, and next responsible actor.

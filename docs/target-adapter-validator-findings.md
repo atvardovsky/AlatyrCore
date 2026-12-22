@@ -10,7 +10,7 @@ Regenerate both catalog surfaces with:
 python3 tools/render_target_validator_findings.py
 ```
 
-Catalog entries: 1787
+Catalog entries: 1789
 
 ## Families
 
@@ -47,6 +47,7 @@ Catalog entries: 1787
 - `EXTENSION`: 75 codes.
 - `FRAMEWORK`: 21 codes.
 - `GATE`: 1 codes.
+- `GIT`: 1 codes.
 - `HISTORICAL`: 4 codes.
 - `INSTALLATION`: 8 codes.
 - `LIFECYCLE`: 2 codes.
@@ -74,7 +75,7 @@ Catalog entries: 1787
 - `TARGET`: 24 codes.
 - `TASK`: 61 codes.
 - `TDD`: 70 codes.
-- `TEAM`: 112 codes.
+- `TEAM`: 113 codes.
 - `UNRESOLVED`: 1 codes.
 - `VALIDATION`: 22 codes.
 - `VALIDATOR`: 1 codes.
@@ -1880,6 +1881,8 @@ Catalog entries: 1787
   Level: warning. Source: `tools/validate_target_adapter.py`.
 - `GATE_CONTEXT_ROUTER_MISSING`
   Level: error. Source: `tools/validate_target_adapter.py`.
+- `GIT_`
+  Level: dynamic. Source: `tools/validate_target_adapter.py`.
 - `HISTORICAL_EVIDENCE_INVALID`
   Level: error. Source: `tools/validate_target_adapter.py`.
 - `HISTORICAL_EVIDENCE_NON_AUTHORITATIVE`
@@ -3296,6 +3299,8 @@ Catalog entries: 1787
   Level: warning. Source: `tools/target_adapter_validation/team_collaboration.py`.
 - `TEAM_LOCAL_IDENTITY_UNKNOWN`
   Level: error. Source: `tools/target_adapter_validation/team_collaboration.py`.
+- `TEAM_MERGE_READY_CANDIDATE_UNVERIFIED`
+  Level: warning. Source: `tools/target_adapter_validation/team_collaboration.py`.
 - `TEAM_MERGE_READY_OVERLAP`
   Level: error. Source: `tools/target_adapter_validation/team_collaboration.py`.
 - `TEAM_MERGE_READY_REVIEW`

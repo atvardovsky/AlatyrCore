@@ -2,6 +2,8 @@
 
 Owner: `ALATYR-EVIDENCE-001`.
 
+Merge or integration results use the full final-evidence gate, not this shortcut.
+
 Use only for a task still classified `small-task` at completion. Report:
 
 - selected profile, operation, direct owner or edited surface

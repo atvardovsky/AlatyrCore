@@ -107,8 +107,8 @@
       "owner_refs": [
         "ALATYR-TEAM-001"
       ],
-      "estimated_words": 2648,
-      "content_digest": "sha256:d9f489af95d9d7b473085f1a36f8b04bee3f06a230b6adfe0fd0880b0fc2567c"
+      "estimated_words": 2677,
+      "content_digest": "sha256:05e2fa27effdfee2693e8c4803cfe3cda2acc86fa956f4b4875bd687802ec70d"
     },
     {
       "id": "framework.collaboration.workspace-modes-md",

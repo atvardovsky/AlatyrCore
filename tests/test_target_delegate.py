@@ -189,6 +189,17 @@ class TargetDelegateTests(unittest.TestCase):
         self.assertIn("--migration-staging", command)
         self.assertNotIn("--framework-source", command)
 
+    def test_merge_delegate_passes_both_exact_ids_without_write_flags(self) -> None:
+        candidate, base = "1" * 40, "2" * 40
+        flags = ["--merge-candidate", candidate, "--diff-ref", base]
+        args = delegate.build_parser().parse_args(["finalize-support", *flags])
+        forwarded = delegate.canonical_arguments(args, ROOT, ROOT)
+        self.assertEqual(forwarded[3:], flags)
+        for mode in ("--write", "--preflight", "--merge-candidate", "--diff-ref"):
+            extra = [mode, base] if mode in {"--merge-candidate", "--diff-ref"} else [mode]
+            with self.subTest(mode=mode), self.assertRaises(SystemExit):
+                delegate.build_parser().parse_args(["finalize-support", *flags, *extra])
+
     def test_current_change_delegate_enforces_full_canonical_arguments(self) -> None:
         args = argparse.Namespace(
             operation="validate-current",

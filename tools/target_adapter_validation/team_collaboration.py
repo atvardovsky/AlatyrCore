@@ -237,6 +237,22 @@ def _check_registry_freshness(
             )
 
 
+def warn_stored_merge_readiness(context, label, path, task_revision, current_head) -> None:
+    if current_head and task_revision is not None and not context.git.refs_match(str(task_revision), current_head):
+        context.warn(
+            "TEAM_MERGE_READY_STALE",
+            f"{label} evidence revision does not match this checkout's "
+            "HEAD; confirm its selected branch or worktree before merge",
+            path,
+        )
+    else:
+        context.warn(
+            "TEAM_MERGE_READY_CANDIDATE_UNVERIFIED",
+            f"{label} records historical readiness; use the live candidate-bound merge check",
+            path,
+        )
+
+
 def validate_team_collaboration(
     context: CapabilityValidationContext,
     manifest: ManifestData | None,
@@ -1126,17 +1142,9 @@ def validate_team_collaboration(
                         f"{label} review revisions do not match task evidence",
                         task_source,
                     )
-            if (
-                current_head
-                and concrete(task_revision)
-                and not context.git.refs_match(str(task_revision), current_head)
-            ):
-                context.warn(
-                    "TEAM_MERGE_READY_STALE",
-                    f"{label} evidence revision does not match this checkout's "
-                    "HEAD; confirm its selected branch or worktree before merge",
-                    registry_relpath,
-                )
+            warn_stored_merge_readiness(
+                context, label, registry_relpath, task_revision if concrete(task_revision) else None, current_head,
+            )
 
     for alias, matching_ids in actor_aliases.items():
         if len(matching_ids) > 1:

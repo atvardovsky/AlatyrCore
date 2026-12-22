@@ -71,8 +71,11 @@ and re-evaluates the proposed delta instead of overwriting it.
 
 `Alatyr review <task-id>` checks scope, concurrent work, required reviewers,
 approval, validation, documentation, diagrams, generated artifacts, and
-logical integrity. `Alatyr merge check <task-id>` verifies that this evidence
-still applies to the current head and base revisions.
+logical integrity. `Alatyr merge check <task-id>` also checks the actual
+integration candidate against its destination base. Ask again on the final
+merge result if it differs from the checked candidate. A clean merge can still
+combine incompatible decisions, so review the merged facts as well as the
+generated support files. [Set up the merge support check](../collaboration-worktrees.md#check-merged-support).
 
 Merge readiness is evidence, not permission to merge. A changed diff, base,
 approval, dependency, task record, backend revision, or relevant concurrent

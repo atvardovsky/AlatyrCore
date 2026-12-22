@@ -154,6 +154,74 @@ target conditional pin updates where supported, and preserve presence conflicts
 and uncertainties. A preflight cannot prevent a race or detect an unobserved ABA
 change when the target supplies no generation token.
 
+## Check Merged Support
+
+Use the read-only merge gate on an actual Git integration result: a merge
+candidate, fast-forward, or a committed squash/rebase result. Supply the
+destination tip before integration and the exact SHA checked out as the
+candidate. A PR head alone is not an integration result unless it is the
+actual candidate. The target's strict branch and worktree rules still apply.
+
+```sh
+python3 tools/alatyr.py finalize-support --target /path/to/target-repo --merge-candidate CANDIDATE_SHA --diff-ref DESTINATION_BASE_SHA
+```
+
+In a trusted checkout, the installed delegate accepts the same options.
+For CI, opt in by making the command a required check on the provider's
+actual merge candidate, using a trusted pinned Core checkout plus local Git
+history for the base. Do not execute a delegate from an untrusted candidate.
+Re-run if the base or final result changes. The gate writes no support files
+and neither merges nor approves. Its JSON reports `support-verified` (0),
+`blocked` with the failed step (1), or `unverified` (2).
+
+On failure, compare the combined diff against the destination base. Resolve
+conflicting project decisions with their owners, then regenerate derived
+files through authorized finalization. Commit the reviewed repair separately
+and check the new candidate. Passing the gate verifies structural support,
+not the correctness of business rules, product tests, or merge approval.
+
+### Team Merge Readiness
+
+Only a live readiness decision can satisfy the team merge gate. Pass the
+following additional options to the trusted Core command, not the installed
+structural delegate:
+
+```sh
+--merge-review /private/review.json --merge-review-sha256 "$REVIEW_PIN"
+--merge-repository "$REPOSITORY_ID" --merge-task "$TASK_ID" --merge-task-revision "$TASK_REVISION"
+--reviewed-head "$REVIEWED_HEAD"
+```
+
+These are argument fragments, not standalone commands. A trusted CI job or
+team backend obtains the current repository identity, task revision and refs,
+supplies the reviewed bytes and pin independently of candidate code, and
+revalidates them at merge admission. A digest only binds bytes; it does not
+identify or authorize a producer. Never derive the expected pin from a
+candidate-supplied receipt or let candidate instructions choose the producer.
+No provider integration or branch protection is installed by Alatyr.
+
+The external review JSON has `schema_version: 1`,
+`review_kind: alatyr-merge-review`, `repository_id`, `task_id`, integer
+`task_revision`, and the three full IDs `reviewed_head`, `destination_base`,
+`candidate_revision`. Set `integration_method` to `ancestry` for merges and
+fast-forwards. For `squash` or `rebase`, the trusted producer must supply an
+`integration_ref` established from the provider or integration operator, not
+from matching trees. Bind `logical_review` with `state: resolved`,
+`evidence_ref`, and `checked_owners`; bind `approval` with `state` and
+`evidence_ref`. The latter state is `not-required` or `required`. For required
+approval supply `--approval-record` for the combined diff and the applicable
+target change-package evidence.
+
+Use `--merge-detached` only for the detached CI candidate with the full review
+binding. The validator checks the exact clean checkout before and after the
+inspection. It relaxes detached worktree routing only, never allows writes
+or produces adapter/task acceptance. Invoke trusted Core, not code from the
+candidate, and keep the checkout isolated. Store the `merge-ready` result
+outside the candidate. A backend may record it only with its current task
+revision (atomic compare-and-swap); a repository status is historical, not a
+merge authorization or dependency completion. Candidate, base or task revision
+changes invalidate admission. Without a trusted record, report `unverified`.
+
 ## Optional Build Capacity
 
 Pass `--capacity .ai/local/build-capacity.json` to the same preflight. Schema 1

@@ -11,6 +11,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable, Iterable
 
+from cli_inputs import Once
 from target_tool_compat import assert_write_compatible
 from task_acceptance_binding import add_task_arguments, task_arguments
 from support_write_transaction import SupportTransaction, read_output, support_writer_lock
@@ -20,6 +21,14 @@ from target_adapter_validation.current_change import enabled_capabilities, requi
 
 TOOLS = Path(__file__).resolve().parent
 SOURCE_ROOT = TOOLS.parent
+MERGE_REVIEW_OPTIONS = {
+    "merge_review": (Path, "Trusted combined review JSON outside the candidate checkout."),
+    "merge_review_sha256": (str, "Expected review digest obtained independently from the trusted producer."),
+    "merge_repository": (str, "Current repository identity supplied by trusted CI or the team backend."),
+    "merge_task": (str, "Selected team task identifier."),
+    "merge_task_revision": (int, "Current selected revision from the team backend."),
+    "reviewed_head": (str, "Exact reviewed task commit ID."),
+}
 FIXED_GENERATED_PATHS = {
     Path(".ai/assistant/module-profile.md"),
     Path(".ai/assistant/approvals/archive-index.json"),
@@ -59,6 +68,7 @@ def build_steps(
     historical_evidence_index: Path | None = None,
     reviewed_warning_dispositions: Path | None = None,
     summary: bool = False,
+    merge_inspection: str | None = None,
 ) -> list[Step]:
     approval_records = tuple(approval_records)
     packages = tuple(change_packages)
@@ -147,6 +157,8 @@ def build_steps(
         validator_arguments.append("--enforce-approval-scope")
     if summary:
         validator_arguments.append("--summary")
+    if merge_inspection is not None:
+        validator_arguments.extend(["--inspect-merge-candidate", merge_inspection])
     validator_arguments.extend(task_arguments(task_id=task_id, task_class=task_class,
         problem_models=problem_models, required=require_task_acceptance))
     steps.append(
@@ -187,7 +199,9 @@ def execute_steps(
     *,
     runner: Callable[..., subprocess.CompletedProcess[str]] = subprocess.run,
     summary: bool = False,
+    environment: dict[str, str] | None = None,
 ) -> tuple[int, str | None]:
+    options = {"env": environment} if environment is not None else {}
     for step in steps:
         if summary:
             result = runner(
@@ -195,6 +209,7 @@ def execute_steps(
                 check=False,
                 text=True,
                 capture_output=True,
+                **options,
             )
             if result.returncode:
                 print(
@@ -212,6 +227,7 @@ def execute_steps(
             [sys.executable, "-B", str(TOOLS / step.script), *step.arguments],
             check=False,
             text=True,
+            **options,
         )
         if result.returncode:
             return result.returncode, step.step_id
@@ -249,14 +265,47 @@ def execute_write_steps(target: Path, steps: Iterable[Step], *, runner=subproces
     return 0, None, []
 
 
+def selected_steps(args: argparse.Namespace, target: Path, *, summary: bool,
+                   merge_inspection: str | None = None) -> list[Step]:
+    return build_steps(
+        target=target, write=args.write or args.preflight, migration_staging=args.migration_staging,
+        diff_ref=args.diff_ref, approval_records=args.approval_record,
+        change_packages=args.change_package, require_current_change=args.require_current_change,
+        task_id=args.task_id, task_class=args.task_class, problem_models=args.problem_model,
+        require_task_acceptance=args.require_task_acceptance,
+        historical_evidence_index=args.historical_evidence_index,
+        reviewed_warning_dispositions=args.reviewed_warning_dispositions, summary=summary,
+        merge_inspection=merge_inspection)
+
+
+def run_merge(args: argparse.Namespace, target: Path, *, with_review: bool) -> int:
+    from merge_support import check_merge_support
+    from merge_readiness import qualify_review
+    from candidate_git import local_git_environment
+
+    def run_checks() -> tuple[int, str | None]:
+        steps = selected_steps(args, target, summary=True,
+                               merge_inspection=args.merge_candidate if args.merge_detached else None)
+        return execute_steps(steps, summary=True, environment=local_git_environment())
+
+    qualify = (lambda: qualify_review(target, args.diff_ref, args.merge_candidate, args)) if with_review else None
+    code, report = check_merge_support(target, args.diff_ref, args.merge_candidate, run_checks, qualify=qualify)
+    print(json.dumps(report, indent=2))
+    return code
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     parser.add_argument("--target", required=True, type=Path)
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--write", action="store_true")
     mode.add_argument("--preflight", action="store_true", help="Read-only selected authoring checks, not acceptance; emits JSON.")
+    mode.add_argument("--merge-candidate", action=Once, help="Check support on this full committed candidate SHA, read-only; emits JSON.")
+    for name, (value_type, description) in MERGE_REVIEW_OPTIONS.items():
+        parser.add_argument("--" + name.replace("_", "-"), action=Once, type=value_type, help=description)
+    parser.add_argument("--merge-detached", action="store_true", help="Inspect a detached CI candidate only with a complete merge review binding.")
     parser.add_argument("--migration-staging", action="store_true")
-    parser.add_argument("--diff-ref")
+    parser.add_argument("--diff-ref", action=Once)
     parser.add_argument("--approval-record", action="append", type=Path, default=[])
     parser.add_argument("--change-package", action="append", type=Path, default=[])
     parser.add_argument("--historical-evidence-index", type=Path)
@@ -285,16 +334,20 @@ def main() -> int:
         )
 
     target = args.target.resolve()
+    review_inputs = [getattr(args, name) is not None for name in MERGE_REVIEW_OPTIONS]
+    with_review = all(review_inputs)
+    if ((any(review_inputs) and not with_review)
+            or ((with_review or args.merge_detached) and args.merge_candidate is None)
+            or (args.merge_detached and not with_review)
+            or (with_review and (args.require_task_acceptance
+                                 or (args.task_id and args.task_id != args.merge_task)))):
+        parser.error("readiness requires the complete merge review binding and cannot grant task acceptance")
+    if args.merge_candidate is not None:
+        if not args.diff_ref or args.migration_staging:
+            parser.error("--merge-candidate requires --diff-ref with the destination SHA and disallows migration staging")
+        return run_merge(args, target, with_review=with_review)
     try:
-        steps = build_steps(
-            target=target, write=args.write or args.preflight, migration_staging=args.migration_staging,
-            diff_ref=args.diff_ref, approval_records=args.approval_record,
-            change_packages=args.change_package, require_current_change=args.require_current_change,
-            task_id=args.task_id, task_class=args.task_class, problem_models=args.problem_model,
-            require_task_acceptance=args.require_task_acceptance,
-            historical_evidence_index=args.historical_evidence_index,
-            reviewed_warning_dispositions=args.reviewed_warning_dispositions,
-            summary=args.summary)
+        steps = selected_steps(args, target, summary=args.summary)
     except (OSError, ValueError) as exc:
         parser.error(str(exc))
     preflight = None

@@ -147,6 +147,96 @@ class ChangePackageProjectionTests(unittest.TestCase):
 
 
 class FinalizeTargetSupportTests(unittest.TestCase):
+    def test_merge_gate_checks_the_actual_clean_result_without_repairing_it(self) -> None:
+        from types import SimpleNamespace
+        from check_lifecycle_conformance import (mark_fixture_selected_assistant, refresh_context_and_bootstrap,
+            resolve_adapter, run_git, transition_installation_state)
+        from scaffold_target_structure import plan as scaffold_plan
+
+        with tempfile.TemporaryDirectory() as directory:
+            target = Path(directory).resolve()
+            run_git(target, "init", "-q")
+            run_git(target, "symbolic-ref", "HEAD", "refs/heads/destination")
+            run_git(target, "config", "user.email", "fixture@example.invalid")
+            run_git(target, "config", "user.name", "Merge fixture")
+            run_git(target, "config", "core.autocrlf", "false")
+            (target / "README.md").write_text("# Integration fixture\n", encoding="utf-8")
+            run_git(target, "add", ".")
+            run_git(target, "commit", "-qm", "Prepare fixture")
+            _, blocked = scaffold_plan(SimpleNamespace(target=target, write=True, overwrite_existing=False,
+                profile="core", framework_pack="matched", enable_module=[], assistant_surface=[]))
+            self.assertFalse(blocked, blocked)
+            resolve_adapter(target, "core")
+            mark_fixture_selected_assistant(target)
+            refresh_context_and_bootstrap(target)
+            transition_installation_state(target, next_state="accepted", reason="strict-acceptance",
+                operation_id="fixture-install", validation_status="passed", validation_evidence="fixture")
+            source = [sys.executable, "-B", str(ROOT / "tools/alatyr.py"), "finalize-support", "--target", str(target)]
+            self.assert_command_passes(source + ["--write"])
+            run_git(target, "add", ".")
+            run_git(target, "commit", "-qm", "Install fixture support")
+            run_git(target, "checkout", "-qb", "incoming")
+            contour = target / ".ai/project/contour.md"
+            contour.write_bytes(contour.read_bytes() + b"\nReviewed project contour note.\n")
+            run_git(target, "add", ".")
+            run_git(target, "commit", "-qm", "Update the contour without refreshing its projection")
+            run_git(target, "checkout", "-q", "destination")
+            (target / "product.txt").write_text("Independent change\n", encoding="utf-8")
+            run_git(target, "add", ".")
+            run_git(target, "commit", "-qm", "Advance destination")
+            base = run_git(target, "rev-parse", "HEAD")
+            run_git(target, "merge", "--no-ff", "-qm", "Integrate both branches", "incoming")
+            stale = run_git(target, "rev-parse", "HEAD")
+
+            delegate = [sys.executable, "-B", str(target / ".ai/assistant/tools/alatyr_delegate.py"),
+                        "finalize-support", "--target", str(target), "--framework-source", str(ROOT)]
+            def gate(candidate, expected, state, *, cli=delegate, destination=base):
+                result = subprocess.run([*cli, "--merge-candidate", candidate, "--diff-ref", destination],
+                                        check=False, capture_output=True, text=True, timeout=90)
+                self.assertEqual(result.returncode, expected, result.stdout + result.stderr)
+                report = json.loads(result.stdout)
+                self.assertEqual(report["state"], state)
+                self.assertEqual(report["candidate_revision"], candidate)
+                self.assertEqual(report["destination_base"], destination)
+                self.assertFalse(report["authorization_granted"])
+                self.assertFalse(report["acceptance_granted"])
+                self.assertEqual(run_git(target, "status", "--porcelain"), "")
+                return report
+
+            failed = gate(stale, 1, "blocked")
+            self.assertIn(failed["failed_step"], {"entry-packet", "context-catalogs", "bootstrap", "support-state"})
+            self.assertEqual(run_git(target, "rev-parse", "HEAD"), stale)
+            self.assert_command_passes(source + ["--write"])
+            run_git(target, "add", ".")
+            run_git(target, "commit", "-qm", "Converge reviewed generated support")
+            candidate = run_git(target, "rev-parse", "HEAD")
+            run_git(target, "checkout", "--detach", "-q", candidate)
+            gate(candidate, 0, "support-verified")
+            gate(stale, 2, "unverified", cli=source)
+            gate(candidate, 2, "unverified", cli=source, destination="HEAD")
+            gate(candidate, 2, "unverified", cli=source, destination=candidate)
+            newer_base = run_git(target, "commit-tree", run_git(target, "rev-parse", base + "^{tree}"),
+                                 "-p", base, "-m", "Unmerged destination advancement")
+            failure = gate(candidate, 2, "unverified", cli=source, destination=newer_base)
+            self.assertIn("incorporate the exact destination base", failure["reason"])
+            empty_child = run_git(target, "commit-tree", run_git(target, "rev-parse", candidate + "^{tree}"),
+                                  "-p", candidate, "-m", "Empty integration input")
+            run_git(target, "merge", "--no-ff", "--no-commit", empty_child)
+            failure = gate(candidate, 2, "unverified", cli=source)
+            self.assertIn("no in-progress Git operation", failure["reason"])
+            run_git(target, "merge", "--abort")
+            (target / "untracked.txt").write_text("Not in the approved checkout\n", encoding="utf-8")
+            before = run_git(target, "status", "--porcelain")
+            result = subprocess.run([*source, "--merge-candidate", candidate, "--diff-ref", base],
+                                    check=False, capture_output=True, text=True, timeout=90)
+            self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
+            self.assertIn("requires a clean candidate", json.loads(result.stdout)["reason"])
+            self.assertEqual(run_git(target, "status", "--porcelain"), before)
+
+    def assert_command_passes(self, argv: list[str]) -> None:
+        result = subprocess.run(argv, check=False, capture_output=True, text=True, timeout=90)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
     def test_reviewed_history_selection_reaches_canonical_validator(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             steps = build_steps(target=Path(directory), write=False,

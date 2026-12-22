@@ -553,7 +553,7 @@
       "semantic_refs": [],
       "owner_refs": [],
       "estimated_words": 1303,
-      "content_digest": "sha256:e1205ed33be08f3a918dadc4cdd34af275dff87dfae5da819ee85e400a8decb2"
+      "content_digest": "sha256:12b7caf6f2543c7ac03249c089ebf9ab250f3025a26ec03fd887164af8659a55"
     },
     {
       "id": "assistant.section.gates",
@@ -568,7 +568,7 @@
       "semantic_refs": [],
       "owner_refs": [],
       "estimated_words": 825,
-      "content_digest": "sha256:dd34ae08a82e62580e9d7bfc83ba8e4c11cf42bc959452fe93c4aa4f30a46b24"
+      "content_digest": "sha256:23c9f3e69112c11cdee69ff7e67e6166bf330ad494df89c83c55b3f6147bf3e5"
     },
     {
       "id": "assistant.section.policies",
@@ -658,7 +658,7 @@
       "semantic_refs": [],
       "owner_refs": [],
       "estimated_words": 81,
-      "content_digest": "sha256:1fe3aa3f130b60f5d863a3ce64fbd862ebdbe55bf4aa9c60a59118248a93b4e8"
+      "content_digest": "sha256:752be775ccafd03e6d32373bf89f86fe7285edfe5fec9399cb128852f9b158e4"
     },
     {
       "id": "assistant.section.workers",

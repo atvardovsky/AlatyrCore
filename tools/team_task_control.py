@@ -128,7 +128,7 @@ def takeover_tasks(records, task_id: str, *, limit: int = 16) -> list[dict]:
         queue.extend(dependencies)
         hold = execution_hold(record)
         if hold is None and identity != task_id and str(record.get("status")).strip().lower() not in {
-                "complete", "completed", "done", "frozen", "reviewed", "merge-ready"}:
+                "complete", "completed", "done", "frozen", "reviewed"}:
             hold = "dependency-not-complete"
         blockers = record.get("blockers", [])
         result.append({"task_id": identity, "record": path, "status": str(record.get("status"))[:40],

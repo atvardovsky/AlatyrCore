@@ -288,6 +288,10 @@ present at the recorded revision. Reviewer assignment alone is not approval.
 It is not a universal authorization to merge and becomes stale when the diff,
 base revision, approvals, dependencies, or relevant concurrent tasks change.
 
+Live readiness binds reviewed work, combined review and support validation to
+the exact candidate/base and current task revision. Stored status is historical.
+Recheck changes; resolve owner conflicts before regeneration.
+
 ## Team Operations
 
 An enabled target may expose these assistant request aliases:

@@ -15,12 +15,14 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import os
 import re
 import sys
 import time
 from dataclasses import dataclass, replace
 from datetime import datetime, timezone
 from pathlib import Path
+from subprocess import SubprocessError
 from typing import Any, Callable
 
 import jsonschema
@@ -1007,8 +1009,10 @@ class Validator:
         framework_source_role: str = "installed",
         historical_evidence_index: Path | None = None,
         reviewed_warning_dispositions: Path | None = None,
+        merge_inspection: bool = False,
     ) -> None:
         self.target = target.resolve()
+        self.merge_inspection = merge_inspection
         self.context = TargetRepositoryView(self.target)
         self.schema_context = TargetRepositoryView(Path(__file__).resolve().parents[1] / "schemas")
         self.git = GitEvidenceView(self.target)
@@ -1236,6 +1240,7 @@ class Validator:
             self.target,
             manifest,
             acceptance=self.validation_phase == "acceptance",
+            allow_detached=self.merge_inspection,
             tracking=self.git.initial_tracking,
         ):
             if issue["level"] == "error":
@@ -8069,12 +8074,48 @@ def add_output_arguments(parser: argparse.ArgumentParser) -> None:
     )
 
 
+def check_detached_inspection(args, parser, phase, archive_mode) -> None:
+    if (not args.diff_ref or args.output or args.json or args.require_task_acceptance
+            or phase != "acceptance" or args.validation_scope != "full"
+            or archive_mode != "full"):
+        parser.error("merge inspection requires full read-only validation without acceptance or report writes")
+    from merge_support import check_merge_checkout, require_detached_candidate
+    from candidate_git import local_git_environment
+
+    try:
+        clean_environment = local_git_environment()
+        if any(key.startswith("GIT_") and clean_environment.get(key) != value
+               for key, value in os.environ.items()):
+            raise ValueError("merge inspection rejects ambient Git overrides")
+        target = args.target.resolve()
+        check_merge_checkout(target, args.diff_ref, args.inspect_merge_candidate)
+        require_detached_candidate(target)
+    except (OSError, ValueError, SubprocessError) as exc:
+        parser.error(str(exc))
+
+
+def report_detached_inspection(args, parser, target, findings) -> int:
+    from merge_support import clean_merge_candidate, require_detached_candidate
+
+    try:
+        clean_merge_candidate(target, args.inspect_merge_candidate)
+        require_detached_candidate(target)
+    except (OSError, ValueError, SubprocessError) as exc:
+        parser.error(str(exc))
+    for finding in findings:
+        if is_blocking_finding(finding) or (args.strict_warnings and finding.level == "warning"):
+            print(finding.render())
+    print("Merge inspection only; adapter and task acceptance were not established.")
+    return result_code(findings, strict_warnings=args.strict_warnings)
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(
         description=(
             "Validate structural consistency of an installed Alatyr target adapter."
         )
     )
+    parser.add_argument("--inspect-merge-candidate", help=argparse.SUPPRESS)
     parser.add_argument(
         "--target",
         type=Path,
@@ -8271,6 +8312,8 @@ def main() -> int:
         if args.approval_archive_mode == "auto"
         else args.approval_archive_mode
     )
+    if args.inspect_merge_candidate is not None:
+        check_detached_inspection(args, parser, validation_phase, approval_archive_mode)
 
     config, config_findings = load_validator_config(args.target, args.config)
     enforce_approval_scope = approval_enforcement_enabled(
@@ -8305,8 +8348,11 @@ def main() -> int:
         validation_scope=args.validation_scope,
         approval_archive_mode=approval_archive_mode,
         compact_archive_findings=not args.verbose_archive_findings,
+        merge_inspection=args.inspect_merge_candidate is not None,
     )
     findings = validator.run()
+    if args.inspect_merge_candidate is not None:
+        return report_detached_inspection(args, parser, validator.target, findings)
     validated_change_packages = len(validator.validated_change_package_paths)
     change_package_required = validator.enforce_change_package
     payload = findings_payload(

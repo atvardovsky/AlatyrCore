@@ -196,6 +196,10 @@
       "code_count": 1
     },
     {
+      "id": "GIT",
+      "code_count": 1
+    },
+    {
       "id": "HISTORICAL",
       "code_count": 4
     },
@@ -305,7 +309,7 @@
     },
     {
       "id": "TEAM",
-      "code_count": 112
+      "code_count": 113
     },
     {
       "id": "UNRESOLVED",
@@ -8430,6 +8434,15 @@
       ]
     },
     {
+      "code": "GIT_",
+      "levels": [
+        "dynamic"
+      ],
+      "sources": [
+        "tools/validate_target_adapter.py"
+      ]
+    },
+    {
       "code": "HISTORICAL_EVIDENCE_INVALID",
       "levels": [
         "error"
@@ -14850,6 +14863,15 @@
       "code": "TEAM_LOCAL_IDENTITY_UNKNOWN",
       "levels": [
         "error"
+      ],
+      "sources": [
+        "tools/target_adapter_validation/team_collaboration.py"
+      ]
+    },
+    {
+      "code": "TEAM_MERGE_READY_CANDIDATE_UNVERIFIED",
+      "levels": [
+        "warning"
       ],
       "sources": [
         "tools/target_adapter_validation/team_collaboration.py"

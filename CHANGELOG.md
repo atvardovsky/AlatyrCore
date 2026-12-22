@@ -2,6 +2,19 @@
 
 ## Unreleased
 
+- No unreleased changes.
+
+## 0.1.0-alpha.148 - 2026-12-21
+
+- Require assistant merge reviews to verify the combined candidate's support
+  and record a logical integrity review. Add a read-only Git merge-candidate
+  gate for local review or target CI. No automatic regeneration or merge.
+- Bind live team readiness to the reviewed head, exact candidate and base,
+  current task revision and trusted external review. Detached CI inspection
+  does not establish adapter acceptance or permit writes.
+- Advance framework to alpha.148 and target templates to 143; adapter schema
+  120 is unchanged. This is a source checkpoint, not a published release.
+
 - Report stored runtime prerequisites separately from upgrade acceptance.
 - Enforce exact producer pins for guarded writes, scope task preflight to the
   selected task, and report unavailable or stale canonical destinations.
