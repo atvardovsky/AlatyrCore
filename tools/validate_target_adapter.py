@@ -6327,7 +6327,13 @@ class Validator:
                     self.warn_reviewable("PACKAGE_SNAPSHOT_HISTORICAL", "historical selected-file snapshot no longer matches current files", source,
                         eligible=package not in self.change_packages and historical_snapshot_task_is_distinct(raw_index, self.current_task_id, data))
                 else:
-                    self.change_package_finding("PACKAGE_SNAPSHOT_HASH", "selected-file snapshot SHA-256 does not match current files", source)
+                    guidance = ""
+                    if data.get("evidence_classification") == "historical-record":
+                        guidance = (f"; historical record with unfinished status {status!r} still uses current bytes. "
+                                    "Reconcile the owning task and actual upgrade outcome before finalization. "
+                                    "For distinct past work only, review the exact original source_commit and digest; "
+                                    "do not rehash current files or mark work complete to clear this finding.")
+                    self.change_package_finding("PACKAGE_SNAPSHOT_HASH", "selected-file snapshot SHA-256 does not match current files" + guidance, source)
         if claim not in {"limited", "unsupported"}:
             self.change_package_finding("PACKAGE_PUBLIC_CLAIM", "selected-file-snapshot cannot support a strong public claim", source)
 
@@ -6385,12 +6391,12 @@ class Validator:
         selected_relpaths = {self.rel(path) for path in selected_packages}
         for entry in indexed_entries:
             record = entry.get("record")
-            if (
-                isinstance(entry.get("status"), str) and entry["status"] in ACTIVE_CHANGE_PACKAGE_STATUSES
-                and isinstance(record, str)
-                and record not in selected_relpaths
-            ):
-                self.active_change_package_paths.add(record)
+            status = entry.get("status")
+            if not isinstance(status, str) or status not in ACTIVE_CHANGE_PACKAGE_STATUSES or not isinstance(record, str):
+                continue
+            # Selection deduplicates reads, never lowers active-package severity.
+            self.active_change_package_paths.add(record)
+            if record not in selected_relpaths:
                 selected_packages.append(self.target_path(record))
                 selected_relpaths.add(record)
         if self.enforce_change_package and not selected_packages:

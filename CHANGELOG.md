@@ -2,7 +2,13 @@
 
 ## Unreleased
 
-- No unreleased changes.
+- Recheck mutable validation controls at handoff and before artifact probes.
+  Keep child evidence separate from permission to continue.
+- Align support deltas with the validator's freshness rules. Keep active
+  snapshot drift blocking even for explicitly selected indexed packages.
+- Add opt-in status triage, scoped team claim review and three-commit product
+  promotion comparison. These read-only views grant no acceptance or authority.
+  Core tooling only; no framework, schema or template migration.
 
 ## 0.1.0-alpha.148 - 2026-12-21
 

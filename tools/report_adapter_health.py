@@ -395,6 +395,7 @@ def main() -> int:
         help="Capability required by the current task; repeat as needed.",
     )
     parser.add_argument("--json", action="store_true")
+    parser.add_argument("--triage", action="store_true", help="Status only: sample bounded owner indexes, not full validation or acceptance.")
     parser.add_argument("--incident-frontier", action="store_true", help="Include an advisory bounded task-header view; does not narrow validation.")
     parser.add_argument("--current-task", help="Exact registered task ID for bound disposition and control adoption; never acceptance.")
     parser.add_argument("--initialization", action="store_true", help="Inspect registered prerequisites before large-task execution; requires --current-task and never grants acceptance.")
@@ -409,6 +410,22 @@ def main() -> int:
         help="status emits compact health only; doctor includes repair routes and findings.",
     )
     args = parser.parse_args()
+    if args.triage:
+        if (args.mode != "status" or args.validation_phase != "acceptance" or args.allow_placeholders
+                or args.allow_local_path or args.strict_warnings or args.config or args.required_capability
+                or args.incident_frontier or args.current_task or args.initialization or args.approval_record
+                or args.change_package or args.historical_evidence_index or args.work_overview):
+            parser.error("--triage is only for status without validation or additional diagnostic selections")
+        from support_triage import triage
+        preview = triage(args.target.resolve(), args.framework_source or Path(__file__).resolve().parents[1])
+        if args.json:
+            print(json.dumps(preview, indent=2))
+        else:
+            print("Triage only (not validated):", preview["state"])
+            for name, value in preview["observations"].items():
+                print(f"{name}: {value if value is not None else 'unknown'}")
+            print(preview["next_action"])
+        return 2 if preview["state"] == "unavailable" else 0
     if args.initialization and (not args.current_task or args.allow_placeholders or args.validation_phase != "acceptance"):
         parser.error("--initialization requires --current-task and resolved acceptance-mode inputs")
     if not args.initialization and (args.approval_record or args.change_package):

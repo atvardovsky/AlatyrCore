@@ -18,6 +18,7 @@ from support_state import (
     load_policy,
     load_state,
     state_differences,
+    state_drift,
 )
 from target_validation_support import git_changed_files
 
@@ -113,6 +114,9 @@ def build_report(target: Path, diff_ref: str | None) -> dict[str, Any]:
     policy = load_policy(target)
     recorded = load_state(target)
     current = build_support_state(target, policy)
+    drift = state_drift(recorded, current)
+    version_drift = any(key in {"generated_by", "generated_by.framework_version",
+                                "generated_by.template_version", "generated_by.adapter_schema_version"} for key in drift)
     support_differences = [
         difference.__dict__ for difference in state_differences(recorded, current)
     ]
@@ -147,6 +151,8 @@ def build_report(target: Path, diff_ref: str | None) -> dict[str, Any]:
         "support_differences": support_differences,
     }
 
+    if drift:
+        delta_identity["state_drift"] = drift
     return {
         "schema_version": 1,
         "report_kind": "target-support-delta",
@@ -155,8 +161,8 @@ def build_report(target: Path, diff_ref: str | None) -> dict[str, Any]:
         "delta_digest": _digest_payload(delta_identity),
         "baseline_digest": recorded.get("root_digest"),
         "current_digest": current.get("root_digest"),
-        "support_state_current": recorded.get("root_digest") == current.get("root_digest")
-        and recorded.get("policy_digest") == current.get("policy_digest"),
+        "support_state_current": not drift,
+        "state_drift": drift,
         "changed_path_summary": {
             "support_count": len(support_paths),
             "product_count": len(git_product),
@@ -179,7 +185,9 @@ def build_report(target: Path, diff_ref: str | None) -> dict[str, Any]:
             "load candidate owner context only for changed support groups",
             "run plan_support_impact.py when a consistency map exists or changed facts are known",
             "re-derive semantic facts and invariants manually; do not infer them from hashes",
-            "refresh .ai/support-state.json last after accepted adapter/support updates",
+            ("compare installed and running producer versions; use the pinned Core or review an upgrade before regeneration"
+             if version_drift else "inspect producer inputs and digest contract before regeneration"
+             if drift and not support_differences else "refresh .ai/support-state.json last after accepted adapter/support updates"),
         ],
         "reasoning_boundary": "This report identifies changed support surfaces and candidate review owners; it does not prove semantic correctness or complete impact.",
     }

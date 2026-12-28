@@ -66,6 +66,23 @@ class SupportDeltaTests(unittest.TestCase):
         subprocess.run(["git", "commit", "-qm", "fixture"], cwd=root, check=True)
         return root
 
+    def test_provenance_only_drift_and_historical_revision(self):
+        target = self.make_target()
+        path = target / ".ai/support-state.json"
+        state = json.loads(path.read_bytes())
+        state["generated_by"]["source_commit"] = "a" * 40
+        path.write_text(json.dumps(state), encoding="utf-8")
+        self.assertTrue(build_report(target, None)["support_state_current"])
+        for field in ("framework_version", "template_version", "target_manifest_digest"):
+            with self.subTest(field=field):
+                mutated = {**state, "generated_by": {**state["generated_by"], field: "other"}}
+                path.write_text(json.dumps(mutated), encoding="utf-8")
+                report = build_report(target, None)
+                self.assertFalse(report["support_state_current"])
+                self.assertEqual(report["support_differences"], [])
+                self.assertEqual(report["state_drift"], ["generated_by." + field])
+                self.assertNotIn("refresh", str(report["next_review_steps"]))
+
     def test_report_separates_support_and_product_paths(self) -> None:
         target = self.make_target()
         (target / ".ai/project/rule.md").write_text("changed\n", encoding="utf-8")

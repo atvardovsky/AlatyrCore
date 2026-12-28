@@ -183,7 +183,12 @@ def _execute(hub, path, raw, history, target, lane, argv, result, recheck, verif
         completed = runner(argv, cwd=target, env=environment, shell=False, stdin=subprocess.DEVNULL,
                            stdout=sys.stderr, stderr=sys.stderr, check=False, timeout=remaining)
         code = completed.returncode
-        verify()
+        # A successful build may launch a separate verifier. Recheck mutable
+        # controls as well as file inputs before that second child.
+        if artifact and not code:
+            recheck()
+        else:
+            verify()
         outcome = "execution-failed" if code else "finished"
         if lane["cases"]:
             output, digest = _cases(hub, case_path, lane["cases"])

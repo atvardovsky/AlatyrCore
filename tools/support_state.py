@@ -447,7 +447,8 @@ def state_differences(before: dict[str, Any], after: dict[str, Any]) -> list[Sup
     return differences
 
 
-def state_is_current(recorded: dict[str, Any], current: dict[str, Any]) -> bool:
+def state_drift(recorded: dict[str, Any], current: dict[str, Any]) -> list[str]:
+    """Canonical comparison, with field names for diagnostics. Never compare generation HEAD."""
     stable_provenance_fields = (
         "schema_version",
         "provenance_kind",
@@ -458,33 +459,26 @@ def state_is_current(recorded: dict[str, Any], current: dict[str, Any]) -> bool:
         "adapter_schema_version",
         "template_version",
     )
-    recorded_provenance = recorded.get("generated_by")
-    current_provenance = current.get("generated_by")
-    provenance_current = isinstance(recorded_provenance, dict) and isinstance(
-        current_provenance, dict
-    )
-    if provenance_current:
-        provenance_current = all(
-            recorded_provenance.get(field) == current_provenance.get(field)
-            for field in stable_provenance_fields
-        )
-    if not provenance_current:
-        return False
-    if not (
-        recorded.get("digest_contract") == current.get("digest_contract")
-        and recorded.get("policy_digest") == current.get("policy_digest")
-    ):
-        return False
+    before, after = recorded.get("generated_by"), current.get("generated_by")
+    if isinstance(before, dict) and isinstance(after, dict):
+        drift = ["generated_by." + field for field in stable_provenance_fields
+                 if before.get(field) != after.get(field)]
+    else:
+        drift = ["generated_by"]
+    drift.extend(key for key in ("digest_contract", "policy_digest") if recorded.get(key) != current.get(key))
     if _has_inert_files(recorded) or _has_inert_files(current):
         # Legacy snapshots may still include inert historical task evidence.
         # Compare every active file record completely; aggregate digests that
         # include archived entries cannot be compared to the current aggregate.
-        return _non_inert_files(recorded) == _non_inert_files(current)
-    return (
-        recorded.get("root_digest") == current.get("root_digest")
-        and recorded.get("groups") == current.get("groups")
-        and recorded.get("files") == current.get("files")
-    )
+        if _non_inert_files(recorded) != _non_inert_files(current):
+            drift.append("files")
+    else:
+        drift.extend(key for key in ("root_digest", "groups", "files") if recorded.get(key) != current.get(key))
+    return drift
+
+
+def state_is_current(recorded: dict[str, Any], current: dict[str, Any]) -> bool:
+    return not state_drift(recorded, current)
 
 
 def render_state(state: dict[str, Any]) -> str:

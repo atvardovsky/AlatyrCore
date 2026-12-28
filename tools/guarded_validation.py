@@ -14,25 +14,24 @@ from test_execution_contract import REPAIR_POLICY as POLICY
 POLICY = ".ai/project/testing/test-first-policy.json"
 
 
-def _confirm_current(target, payload, task_id, snapshot, review):
+def _confirm_control(target, payload, task_id, review, *, phase="before launch"):
     from lifecycle_checkpoints import session_status
     from team_task_control import task_holds
     from target_adapter_validation.context import TargetRepositoryView
 
-    snapshot.verify()
     team = TargetRepositoryView(target)
     holds = task_holds(team, [task_id])
     if team.finalize():
-        raise ValueError("team task state changed before launch")
+        raise ValueError("team task state changed during review")
     if holds:
         raise ValueError(holds[task_id])
     state = session_status(target, payload["session_id"])
     if state["status"] != "bound" or state.get("request_id") != payload["alatyr_action"]["request_id"]:
-        raise ValueError("request was interrupted, ended or expired before launch")
+        raise ValueError("request was interrupted, superseded, ended or expired")
     if "terminal_valid_until" in review:
         from action_prerequisites import terminal_window_current
         if not terminal_window_current(review, time.time()):
-            raise ValueError("terminal prerequisite expired before launch")
+            raise ValueError("terminal prerequisite expired " + phase)
 
 
 def run_validation(target: Path, provider: str, payload: dict, argv: list[str], *, runner=None) -> dict:
@@ -56,22 +55,24 @@ def run_validation(target: Path, provider: str, payload: dict, argv: list[str], 
                 if hashlib.sha256(snapshot.exact(path)).hexdigest() != expected:
                     raise ValueError("validation input changed before launch: " + path)
             def recheck():
-                _confirm_current(target, payload, action["task_id"], snapshot, result)
+                snapshot.verify()
+                _confirm_control(target, payload, action["task_id"], result)
 
             if "lane" in selected:
                 from validation_lane import run_lane
                 compact = {**result, "validation_command": {k: v for k, v in selected.items() if k != "lane"}}
                 lane_result = run_lane(target, selected["lane"], argv, compact, recheck, snapshot.verify, runner)
-                return lane_result
-            try:
+            else:
                 recheck()
-            except (OSError, ValueError, RuntimeError) as exc:
-                return {**result, "status": "launch-blocked", "checkpoint_required": True,
-                        "command_started": False, "reason": str(exc)[:300]}
-            # Target-owned commands retain their own fixture, resource and teardown guards.
-            attempted = True
-            completed = runner(argv, cwd=target, shell=False,
-                stdin=subprocess.DEVNULL, stdout=sys.stderr, stderr=sys.stderr, check=False)
+                # Target-owned commands retain their own fixture, resource and teardown guards.
+                attempted = True
+                completed = runner(argv, cwd=target, shell=False,
+                    stdin=subprocess.DEVNULL, stdout=sys.stderr, stderr=sys.stderr, check=False)
+        # Snapshot exit verifies inputs. Mutable holds and session intent are not file inputs.
+        if lane_result is None or not lane_result["checkpoint_required"]:
+            _confirm_control(target, payload, action["task_id"], result, phase="at handoff")
+        if lane_result is not None:
+            return lane_result
     except (OSError, ValueError, RuntimeError) as exc:
         if lane_result is not None:
             started = lane_result["command_started"]
@@ -80,7 +81,8 @@ def run_validation(target: Path, provider: str, payload: dict, argv: list[str], 
             report.pop("artifact", None)
             return report
         if not attempted:
-            raise
+            return {**result, "status": "launch-blocked", "checkpoint_required": True,
+                    "command_started": False, "reason": str(exc)[:300]}
         return {**result, "status": "execution-unverified", "checkpoint_required": True,
                 "command_started": True if completed is not None else None,
                 "child_exit_code": completed.returncode if completed is not None else None,

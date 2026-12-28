@@ -80,6 +80,28 @@ rehydration and renewed authorization/freshness review. Foreign active witnesses
 retain current schema and source checks; closed historical exemptions do not
 apply. Full validation remains mandatory where the target requires it.
 
+## Read-Only Handoff
+
+For orientation only, `python3 tools/alatyr.py status --target . --triage --json`
+reads bounded task and team headers and compares producer/installed tooling.
+It does not run validation. Unknown counts are not zeros. A successful read
+does not mean health, acceptance or permission. Use ordinary status or doctor
+for validation. Check scoped claims and branch promotion separately below.
+
+When `support-delta` lists no changed files, check `state_drift` before
+regenerating. A producer-version mismatch calls for checking the installed
+pin, not rewriting the target with unrelated tooling. A generation commit
+alone is not drift. During an upgrade, resolve `PACKAGE_SNAPSHOT_HASH` with
+the package owner. An unfinished historical record without a reviewed
+`source_commit` still binds live bytes. Explicitly selecting an indexed
+active record cannot downgrade its error to a warning. Check actual completion
+or recover the original evidence; never rehash drift to make the check pass.
+
+After guarded validation, honor `checkpoint_required` even with exit code zero.
+An interrupted or superseded request, changed team hold or expired prerequisite
+can block further work without losing the child's observed exit or case counts.
+Review the current request before taking another action; do not retry by default.
+
 ## Acknowledged Publication Handoff
 
 For a product carry between branches, run the source tool against available
@@ -94,6 +116,30 @@ default. Repeat `--include` for an explicit subset, or `--exclude` only for
 reviewed literal paths/subtrees. Exit 0 means selected paths agree, 1 means they
 differ, and 2 means the comparison was unavailable or invalid. The report
 binds both full commit IDs. It neither fetches nor grants release acceptance.
+
+For a product branch that deliberately omits support, inspect the clean
+candidate checkout with three full local commit IDs:
+
+```sh
+python3 tools/alatyr.py branch-parity --target . --base "$REVIEWED_SOURCE_SHA" --head "$CANDIDATE_SHA" --destination-base "$PRODUCT_BASE_SHA"
+```
+
+Verify the governed source's support separately at that exact revision. The
+source must track its manifest. The destination and candidate must omit
+`.ai`; to protect additional support-only files, repeat `--exclude .ai --exclude AGENTS.md`
+only for paths reviewed as absent on **both** product revisions. The default
+compares every other path. For a selective carry, repeat `--include` for the
+reviewed files, dependencies and removals. The whole incoming product delta
+must stay inside that selection, including both sides of renames. A match
+does not validate support, select the live destination, replace product tests,
+or grant merge readiness. Recheck all three pins at admission.
+
+`cooperation-preflight --target . --scope path:src --review-claims` compares
+bounded team records with the owner index and recorded input hashes. Add
+`--task-id` for the selected parent. Review overlaps, inconsistent revisions,
+stale inputs and missing claims with their owners before dispatch. A recent
+session label is only a hint. Neither matching bytes nor a missing heartbeat
+proves ownership, and an expired claim does not permit takeover.
 
 `cooperation-preflight` optionally reads two target-relative JSON files:
 `--handoff` and `--handoff-current`. Store them in target-authorized ignored

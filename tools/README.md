@@ -576,6 +576,8 @@ runtime, and ordinary health does not expand selected-task diagnostics.
 headers; session presence remains a separate observation. Empty or stale team
 claims are not evidence that no work is active. Default health loads neither
 these indexes nor task history.
+[Quick triage, stale support and guarded handoff](../docs/collaboration-worktrees.md#read-only-handoff).
+
 For profile-only backlog/reference discussion, `context-plan --document-warnings`
 adds an explicit bounded lookup for the final selected documents without claiming
 changed facts. Ordinary planning does not perform this additional graph lookup.

@@ -349,6 +349,56 @@ class GuardedValidationTests(RequestLifecycleFixture):
         self.assertTrue(result["command_started"])
         self.assertTrue(result["checkpoint_required"])
 
+    def test_handoff_after_interruption_retains_cases_but_requires_review(self):
+        self.opt_in_lane()
+        def child(argv, **options):
+            completed = subprocess.run(argv, **options)
+            hooks.handle(self.target, "procedural", "interrupt", {"session_id": "request-fixture"})
+            return completed
+        report = self.guarded_child(child)
+        self.assertEqual(report["case_counts"]["passed"], 2, report)
+        self.assertEqual(report["cleanup"], "passed")
+        self.assertEqual(report["child_exit_code"], 0)
+        self.assertTrue(report["checkpoint_required"])
+        self.assertFalse(report["authorization_granted"])
+
+    def test_interrupted_build_cannot_start_the_artifact_checker(self):
+        from unittest.mock import patch
+        import validation_lane
+        self.opt_in_lane(observed=(), artifact=True)
+        def child(argv, **options):
+            completed = subprocess.run(argv, **options)
+            hooks.handle(self.target, "procedural", "interrupt", {"session_id": "request-fixture"})
+            return completed
+        with patch.object(validation_lane, "_probe", wraps=validation_lane._probe) as launched:
+            report = self.guarded_child(child)
+        self.assertEqual(launched.call_count, 1, report)  # discovery only
+        self.assertTrue(report["checkpoint_required"])
+        self.assertEqual(report["child_exit_code"], 0)
+        self.assertNotIn("artifact", report)
+
+    def guarded_child(self, runner):
+        return run_validation(self.target, "procedural",
+            {"session_id": "request-fixture", "alatyr_action": self.current_action},
+            self.testing["commands"][0]["argv"], runner=runner)
+
+    def test_new_request_during_child_requires_review_even_after_success(self):
+        def child(argv, **options):
+            hooks.handle(self.target, "procedural", "request", {"session_id": "request-fixture"})
+            return subprocess.CompletedProcess(argv, 0)
+        report = self.guarded_child(child)
+        self.assertEqual(report["child_exit_code"], 0)
+        self.assertTrue(report["checkpoint_required"], report)
+        self.assertFalse(report["acceptance_granted"])
+
+    def test_team_hold_during_child_cannot_be_ignored(self):
+        def child(argv, **options):
+            self.put(".ai/assistant/team/tasks/item.json", {"id":"fixture-task","status":"blocked"})
+            return subprocess.CompletedProcess(argv, 0)
+        report = self.guarded_child(child)
+        self.assertTrue(report["checkpoint_required"], report)
+        self.assertIn("task-not-runnable", report["reason"])
+
     def test_guard_status_does_not_equate_configuration_with_interception(self):
         self.assertEqual(enforcement_status(None)["state"], "absent")
         self.assertEqual(enforcement_status(b"{}")["state"], "invalid")

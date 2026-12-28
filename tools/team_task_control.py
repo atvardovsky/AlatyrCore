@@ -36,9 +36,15 @@ def execution_hold(record: dict) -> str | None:
 
 
 def read_team_tasks(view) -> dict[str, tuple[str, dict]]:
+    return team_inventory(view)[0]
+
+
+def team_inventory(view) -> tuple[dict[str, tuple[str, dict]], dict, str | None]:
     """Read authoritative task records only when team storage is present."""
     registry_path = view.target / REGISTRY
     directory = view.target / TASKS
+    registry = {}
+    index = None
     manifest_path = view.target / ".ai/alatyr.yaml"
     manifest = view.read_bytes_result(manifest_path, max_bytes=512 * 1024, aggregate_max_bytes=MAX_BYTES)
     if manifest.value is not None:
@@ -50,9 +56,12 @@ def read_team_tasks(view) -> dict[str, tuple[str, dict]]:
             raise ValueError("team task routing manifest is invalid") from exc
         team = data.get("team_collaboration") if isinstance(data, dict) else None
         if isinstance(team, dict):
-            registry = team.get("work_registry", REGISTRY)
-            if isinstance(registry, str) and not registry.startswith("{"):
-                registry_path = view.target / logical_path(registry)
+            route = team.get("active_work_index")
+            if isinstance(route, str) and not route.startswith("{"):
+                index = route
+            route = team.get("work_registry", REGISTRY)
+            if isinstance(route, str) and not route.startswith("{"):
+                registry_path = view.target / logical_path(route)
             tasks = team.get("task_records_directory", TASKS)
             if isinstance(tasks, str) and not tasks.startswith("{"):
                 directory = view.target / logical_path(tasks)
@@ -75,7 +84,7 @@ def read_team_tasks(view) -> dict[str, tuple[str, dict]]:
     if directory.resolve() != directory:
         raise ValueError("team task directory must not be a symlink")
     if not view.target_exists(directory):
-        return {}
+        return {}, registry, index
     if not view.is_target_dir(directory):
         raise ValueError("team task storage is not a directory")
     records, remaining = {}, MAX_BYTES
@@ -98,7 +107,7 @@ def read_team_tasks(view) -> dict[str, tuple[str, dict]]:
         if not isinstance(identity, str) or not identity.strip() or len(identity) > 128 or identity in records:
             raise ValueError("missing or duplicate team task identity: " + path.name)
         records[identity] = (path.relative_to(view.target).as_posix(), record)
-    return records
+    return records, registry, index
 
 
 def task_holds(view, task_ids) -> dict[str, str]:

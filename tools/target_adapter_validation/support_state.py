@@ -9,7 +9,7 @@ from support_state import (
     SupportStateError,
     build_support_state,
     state_differences,
-    state_is_current,
+    state_drift,
     validate_policy,
 )
 from target_tool_compat import generation_provenance_errors
@@ -66,7 +66,8 @@ def validate_support_state(
     except SupportStateError as exc:
         context.error("SUPPORT_STATE_BUILD", str(exc), policy_relpath)
         return
-    if not state_is_current(state, current):
+    drift = state_drift(state, current)
+    if drift:
         differences = state_differences(state, current)
         details = ", ".join(
             f"{item.change}:{item.path}" for item in differences[:12]
@@ -74,7 +75,7 @@ def validate_support_state(
         report = context.warn if context.allow_placeholders else context.error
         report(
             "SUPPORT_STATE_STALE",
-            "generated support state differs from current managed surfaces"
+            "generated support state differs from current inputs (" + ", ".join(drift) + ")"
             + (f": {details}" if details else ""),
             STATE_PATH,
         )

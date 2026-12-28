@@ -20,7 +20,7 @@ def preflight(target: Path, scopes: list[str], *, command_ids: list[str] | None 
               session_uid: str | None = None, source_contour: bool = False,
               handoff: dict | None = None, handoff_current: dict | None = None,
               capacity: dict | None = None, admission: dict | None = None,
-              task_id: str | None = None) -> dict:
+              task_id: str | None = None, review_claims: bool = False) -> dict:
     parent_holds = {}
     if task_id is not None:
         from team_task_control import task_holds
@@ -104,6 +104,14 @@ def preflight(target: Path, scopes: list[str], *, command_ids: list[str] | None 
     handoff_view = handoff_report(handoff, handoff_current) if handoff is not None or handoff_current is not None else None
     capacity_view = capacity_report(capacity) if capacity is not None else None
     uncertain = uncertain or any(item is not None and item["state"] == "unresolved" for item in (handoff_view, capacity_view))
+    claims = None
+    if review_claims:
+        if source_contour:
+            raise ValueError("claim review requires target-owned team records")
+        from support_triage import review_claims_for
+        claims = review_claims_for(target, selected, memory_sessions, task_id)
+        conflicts = conflicts or claims["overlaps"] > 0
+        uncertain = uncertain or claims["state"] != "compared"
     decision = "coordinate-before-work" if conflicts else "unknown" if uncertain else "no-reported-conflict"
     if admission is not None and decision != "no-reported-conflict":
         admission = {**admission, "selected_ids": [], "allocated_slots": admission["running_slots"],
@@ -114,6 +122,7 @@ def preflight(target: Path, scopes: list[str], *, command_ids: list[str] | None 
             coordination_hold(admission, decision)
     return {"schema_version": 1, "report_kind": "alatyr-cooperation-preflight", "scope": selected,
             "decision": decision,
+            **({"claim_review": claims} if review_claims else {}),
             "presence": presence, "recovery": recovery, "task_memory": task_memory,
             "resources": resources,
             "handoff": handoff_view, "capacity": capacity_view,
@@ -133,6 +142,7 @@ def main() -> int:
     parser.add_argument("--handoff-current", help="Independent current intent and pin observations.")
     parser.add_argument("--capacity", help="Optional target-relative capacity observations, not a reservation.")
     parser.add_argument("--task-id", help="Check the parent team's current hold before dispatch.")
+    parser.add_argument("--review-claims", action="store_true", help="Compare selected paths and task with recorded team claims and observed peers; no takeover.")
     parser.add_argument("--admission", help="Optional bounded projection of the existing task plan; proposes only.")
     parser.add_argument("--require-clear", action="store_true", help="Exit nonzero on reported conflict or uncertainty; does not reserve resources.")
     args = parser.parse_args()
@@ -158,7 +168,7 @@ def main() -> int:
         report = preflight(args.target, args.scope, command_ids=args.command,
                            session_uid=args.session_uid, source_contour=args.source_contour,
                            handoff=load(args.handoff), handoff_current=load(args.handoff_current), capacity=load(args.capacity), admission=admission,
-                           task_id=args.task_id)
+                           task_id=args.task_id, review_claims=args.review_claims)
         if admission is not None and admission["schema_version"] == 2 and view.finalize():
             raise ValueError("delivery inputs changed during cooperation inspection")
         print(json.dumps(report, indent=2))
