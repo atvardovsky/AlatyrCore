@@ -40,6 +40,42 @@ class OwnedProcessTests(unittest.TestCase):
             child.wait.assert_called_once_with(timeout=1)
 
     @unittest.skipUnless(os.name == "posix", "POSIX process groups")
+    def test_timeout_preserves_partial_output_if_denied_group_is_now_gone(self):
+        import signal
+        with tempfile.TemporaryDirectory() as directory:
+            child = Mock(pid=7788)
+            child.wait.side_effect = [subprocess.TimeoutExpired("owned", 1), -signal.SIGTERM]
+            child.poll.return_value = -signal.SIGTERM
+
+            def launch(*args, **kwargs):
+                kwargs["stdout"].write(b"started\n")
+                return child
+
+            with patch("owned_process.subprocess.Popen", side_effect=launch), \
+                    patch("owned_process.time.sleep"), \
+                    patch("owned_process.os.killpg", side_effect=[
+                        None, PermissionError("group exiting"), ProcessLookupError()
+                    ]) as signal_group:
+                code, expired, output, *_ = bounded_run._run(
+                    Path(directory), ["owned"], shell=False, timeout=1)
+            self.assertEqual((code, expired, output), (124, True, b"=== stdout ===\nstarted\n"))
+            self.assertEqual([args.args for args in signal_group.call_args_list],
+                             [(7788, signal.SIGTERM), (7788, signal.SIGKILL), (7788, 0)])
+            child.kill.assert_not_called()
+
+    @unittest.skipUnless(os.name == "posix", "POSIX process groups")
+    def test_permission_denied_is_not_cleanup_proof_for_a_live_or_unknown_group(self):
+        for state, probe in ((None, None), (0, None), (0, PermissionError("inaccessible"))):
+            with self.subTest(state=state, probe=probe):
+                child = Mock(pid=7788)
+                child.poll.return_value = state
+                with patch("owned_process.time.sleep"), patch("owned_process.os.killpg",
+                        side_effect=[None, PermissionError("cannot stop"), probe]):
+                    with self.assertRaises(PermissionError):
+                        owned_process.terminate_tree(child)
+                child.kill.assert_not_called()
+
+    @unittest.skipUnless(os.name == "posix", "POSIX process groups")
     def test_bounded_run_timeout_stops_a_child_ignoring_term(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)

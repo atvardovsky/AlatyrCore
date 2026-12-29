@@ -25,6 +25,9 @@
   every policy and execution record against its current contract.
 - Allow the complete source unit suite up to 1,200 seconds on busy runners.
   Keep the four-worker ceiling, test inventory and all other check deadlines.
+- Preserve timeout status and partial output when macOS refuses a signal
+  to an exited process group. Treat a live or unverifiable group as a cleanup
+  failure.
 
 ## 0.1.0-alpha.148 - 2026-12-21
 

@@ -33,6 +33,17 @@ def terminate_tree(child):
             os.killpg(child.pid, signal.SIGKILL)
         except ProcessLookupError:
             pass
+        except PermissionError:
+            # Darwin can deny escalation against an exited, unreaped leader.
+            # Only a reaped leader AND a vanished group prove this race benign.
+            if child.poll() is None:
+                raise
+            try:
+                os.killpg(child.pid, 0)
+            except ProcessLookupError:
+                pass
+            else:
+                raise
     try:
         child.wait(timeout=1)
     except subprocess.TimeoutExpired:
