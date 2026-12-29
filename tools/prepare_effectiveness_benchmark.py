@@ -9,6 +9,7 @@ import json
 import shutil
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 from typing import Any
 
@@ -128,19 +129,37 @@ def file_entries(root: Path, patterns: list[str]) -> list[tuple[str, str]]:
             continue
         if path.is_symlink():
             raise ValueError(f"benchmark snapshots must not contain symlinks: {path}")
+        if not path.is_file() and not path.is_dir():
+            raise ValueError(f"benchmark snapshots require regular files or directories: {path}")
         if path.is_file():
-            entries.append((relpath, hashlib.sha256(path.read_bytes()).hexdigest()))
+            digest = hashlib.sha256()
+            with path.open("rb") as stream:
+                for block in iter(lambda: stream.read(1024 * 1024), b""):
+                    digest.update(block)
+            entries.append((relpath, digest.hexdigest()))
     return entries
 
 
 def tree_hash(root: Path, patterns: list[str]) -> str:
+    return _entry_digest(file_entries(root, patterns))
+
+
+def _entry_digest(entries) -> str:
     digest = hashlib.sha256()
-    for relpath, content_hash in file_entries(root, patterns):
+    for relpath, content_hash in entries:
         digest.update(relpath.encode("utf-8"))
         digest.update(b"\0")
         digest.update(content_hash.encode("ascii"))
         digest.update(b"\n")
     return digest.hexdigest()
+
+
+def snapshot_hashes_for(root: Path, patterns: list[str]) -> tuple[str, str]:
+    """Bind the baseline and complete snapshot to a single content observation."""
+    entries = file_entries(root, [])
+    complete = _entry_digest(entries)
+    baseline = _entry_digest(row for row in entries if not excluded(row[0], patterns)) if patterns else complete
+    return baseline, complete
 
 
 def string_list(value: Any, label: str, *, allow_empty: bool = False) -> list[str]:
@@ -184,9 +203,7 @@ def check_mode_contract(
 
 
 def copy_snapshot(source: Path, target: Path) -> None:
-    if target.exists():
-        shutil.rmtree(target)
-    shutil.copytree(source, target, ignore=shutil.ignore_patterns(".git"))
+    shutil.copytree(source, target, symlinks=True, ignore=shutil.ignore_patterns(".git"))
 
 
 def render_prompt(
@@ -262,7 +279,51 @@ does not establish independent review, product acceptance or comparative benefit
 
 def prepare_benchmark(plan_path: Path, output: Path, *, overwrite: bool) -> Path:
     plan_path = plan_path.resolve()
+    if output.is_symlink() or getattr(output, "is_junction", lambda: False)():
+        raise ValueError("benchmark output cannot be a link")
     output = output.resolve()
+    if not output.name or plan_path.is_relative_to(output):
+        raise ValueError("benchmark output cannot contain the input plan")
+    present = output.exists()
+    existing = present and any(output.iterdir())
+    if existing:
+        if not overwrite:
+            raise ValueError(f"benchmark output is not empty: {output}; use --overwrite")
+        manifest = output / "benchmark.json"
+        if (manifest.is_symlink() or not manifest.is_file()
+                or load_json(manifest).get("benchmark_kind") != "alatyr-effectiveness-benchmark-plan"
+                or any(child.name not in {"benchmark.json", "README.md", "runs"} for child in output.iterdir())):
+            raise ValueError("refusing to overwrite an unrelated output directory")
+    output.parent.mkdir(parents=True, exist_ok=True)
+    # Validate all tasks before touching prior results. Prompts must refer to the
+    # published location, never to the private preparation directory.
+    with tempfile.TemporaryDirectory(prefix=".benchmark-stage-", dir=output.parent) as tmp:
+        stage = Path(tmp) / "prepared"
+        _prepare(plan_path, stage, output)
+        if output.is_symlink() or getattr(output, "is_junction", lambda: False)():
+            raise ValueError("benchmark output changed during preparation")
+        backup = None
+        if existing:
+            backup = Path(tempfile.mkdtemp(prefix=".benchmark-previous-", dir=output.parent)) / output.name
+            output.rename(backup)
+        try:
+            if not existing and present:
+                output.rmdir()  # succeeds only if still empty, including on Windows
+            if output.exists() or output.is_symlink():
+                raise ValueError("benchmark output changed during preparation")
+            stage.rename(output)
+        except (OSError, ValueError):
+            if backup is not None and not output.exists():
+                backup.rename(output)
+            elif present and not output.exists():
+                output.mkdir(exist_ok=True)
+            raise
+        if backup is not None:
+            print(f"Prior benchmark retained at {backup}", file=sys.stderr)
+    return output / "benchmark.json"
+
+
+def _prepare(plan_path: Path, output: Path, published: Path) -> None:
     plan = load_json(plan_path)
     if plan.get("schema_version") != 1:
         raise ValueError("benchmark plan schema_version must be 1")
@@ -295,9 +356,7 @@ def prepare_benchmark(plan_path: Path, output: Path, *, overwrite: bool) -> Path
         and isinstance(item.get("id"), str)
         and isinstance(item.get("task_profile"), str)
     }
-    if output.exists() and any(output.iterdir()) and not overwrite:
-        raise ValueError(f"benchmark output is not empty: {output}; use --overwrite")
-    output.mkdir(parents=True, exist_ok=True)
+    output.mkdir()
 
     commit = source_commit()
     evidence_digest = current_contract_digest()
@@ -350,15 +409,14 @@ def prepare_benchmark(plan_path: Path, output: Path, *, overwrite: bool) -> Path
             snapshot = (plan_path.parent / source_value).resolve()
             if not snapshot.is_dir():
                 raise ValueError(f"task {task_id} source {mode} is not a directory: {snapshot}")
-            if relative_to(output, snapshot):
-                raise ValueError("benchmark output must not be inside a source snapshot")
+            if relative_to(published, snapshot) or relative_to(snapshot, published):
+                raise ValueError("benchmark output and source snapshots must not overlap")
             contract = mode_contracts[mode]
             if not isinstance(contract, dict):
                 raise ValueError(f"mode_contracts.{mode} must be an object")
             check_mode_contract(snapshot, mode, contract)
             resolved_sources[mode] = snapshot
-            project_hashes[mode] = tree_hash(snapshot, patterns)
-            snapshot_hashes[mode] = tree_hash(snapshot, [])
+            project_hashes[mode], snapshot_hashes[mode] = snapshot_hashes_for(snapshot, patterns)
         if len(set(project_hashes.values())) != 1:
             raise ValueError(
                 f"task {task_id} project snapshots differ outside adapter surfaces"
@@ -383,10 +441,7 @@ def prepare_benchmark(plan_path: Path, output: Path, *, overwrite: bool) -> Path
                 workspace_rel = Path("runs") / task_id / mode / f"r{repetition}"
                 workspace = output / workspace_rel
                 target = workspace / "target"
-                report = workspace / "report.json"
                 workspace.mkdir(parents=True, exist_ok=True)
-                if report.exists():
-                    report.unlink()
                 copy_snapshot(resolved_sources[mode], target)
                 prompt = workspace / "prompt.md"
                 prompt.write_text(
@@ -395,8 +450,8 @@ def prepare_benchmark(plan_path: Path, output: Path, *, overwrite: bool) -> Path
                         mode=mode,
                         run_id=run_id,
                         repetition=repetition,
-                        target=target,
-                        report=report,
+                        target=published / workspace_rel / "target",
+                        report=published / workspace_rel / "report.json",
                         benchmark_id=benchmark_id,
                         commit=commit,
                         evidence_contract_digest=evidence_digest,
@@ -452,7 +507,6 @@ def prepare_benchmark(plan_path: Path, output: Path, *, overwrite: bool) -> Path
         "isolation, and review acceptance criteria before comparative claims.\n",
         encoding="utf-8",
     )
-    return manifest_path
 
 
 def main() -> int:
@@ -461,7 +515,7 @@ def main() -> int:
     )
     parser.add_argument("--plan", required=True, type=Path)
     parser.add_argument("--output", required=True, type=Path)
-    parser.add_argument("--overwrite", action="store_true")
+    parser.add_argument("--overwrite", action="store_true", help="replace a prepared benchmark and retain its previous directory")
     args = parser.parse_args()
     try:
         manifest = prepare_benchmark(args.plan, args.output, overwrite=args.overwrite)

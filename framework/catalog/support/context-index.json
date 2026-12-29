@@ -168,8 +168,8 @@
       },
       "semantic_refs": [],
       "owner_refs": [],
-      "estimated_words": 1681,
-      "content_digest": "sha256:5f54ec21c3e6d007f15dbb98547e54c16ba60436d52b4341647684b79beab1ff"
+      "estimated_words": 1760,
+      "content_digest": "sha256:6bd407db62d2462ada97e95aabaebc70ad4ee46f2803253b573f4f3b767d2a0e"
     },
     {
       "id": "framework.support.test-delivery-efficiency-md",
@@ -202,8 +202,8 @@
       },
       "semantic_refs": [],
       "owner_refs": [],
-      "estimated_words": 1707,
-      "content_digest": "sha256:31462202b07a7d03e6106616e8431698aea340d428e1eeedc9be4bdca59f7e20"
+      "estimated_words": 1702,
+      "content_digest": "sha256:fd6f0d88c1c80c89982ae9185621041d98fbd7eb1aaadaf2a66e156e9a092822"
     },
     {
       "id": "framework.support.test-first-development-md",

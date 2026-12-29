@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import shutil
 import stat
 import tempfile
 from contextlib import contextmanager
@@ -80,6 +81,58 @@ def support_writer_lock(target: Path, *, timeout: float = 5.0):
     safe_output(target, path)
     with file_lock(path, timeout=timeout):
         yield
+
+
+@contextmanager
+def staged_batch(parent: Path, prefix: str):
+    """Keep originals on the destination volume until the whole batch succeeds."""
+    backups = Path(tempfile.mkdtemp(dir=parent, prefix=prefix))
+    changes = {}
+
+    def install(staged: Path, destination: Path, *, overwrite: bool = True):
+        if destination in changes:
+            raise OSError(f"duplicate output: {destination}")
+        if destination.parent != parent:
+            destination.parent.mkdir(parents=True, exist_ok=True)
+        backup = None
+        if overwrite and os.path.lexists(destination):
+            regular_file(destination)
+            backup = backups / str(len(changes))
+            os.replace(destination, backup)
+        changes[destination] = (backup, None)
+        # Exclusive publication also protects a late writer after backup.
+        regular_file(staged)
+        source = staged.lstat()
+        os.link(staged, destination)
+        changes[destination] = (backup, source)
+        if overwrite:
+            staged.unlink()
+
+    try:
+        yield install
+    except BaseException as exc:
+        errors = []
+        for destination, (backup, installed) in reversed(changes.items()):
+            try:
+                if installed is not None and os.path.lexists(destination):
+                    current = destination.lstat()
+                    if not os.path.samestat(current, installed) or (
+                        current.st_size, current.st_mtime_ns
+                    ) != (installed.st_size, installed.st_mtime_ns):
+                        raise OSError(f"output changed during rollback: {destination}")
+                    destination.unlink()
+                if backup is not None:
+                    os.link(backup, destination)
+                    backup.unlink()
+            except OSError as error:
+                errors.append(str(error))
+        if errors:
+            raise OSError(f"{exc}; rollback also failed; recover originals at {backups}: "
+                          + "; ".join(errors)) from exc
+        backups.rmdir()
+        raise
+    else:
+        shutil.rmtree(backups)
 
 
 class SupportTransaction:

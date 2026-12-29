@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
+import subprocess
 import time
 import uuid
 from datetime import datetime, timezone
@@ -415,6 +417,26 @@ def runtime_directory(source_contour: bool) -> str:
     return ".ai/.runtime/source-lifecycle-hooks" if source_contour else RUNTIME
 
 
+def _require_private_runtime(target: Path, state_path: Path) -> None:
+    """Check all three exact paths on each event, without a worktree-wide status scan."""
+    paths = [path.relative_to(target).as_posix() for path in
+             (state_path, state_path.with_suffix(".lock"), state_path.with_suffix(".interrupted"))]
+    expected = b"".join(os.fsencode(path) + b"\0" for path in paths)
+    ignored = subprocess.run(["git", "check-ignore", "--no-index", "--stdin", "-z", "-v"],
+                             cwd=target, input=expected, capture_output=True, check=False)
+    # Git can report a negating match even when a sibling is ignored.
+    # Require exactly one positive source, line, pattern and path per input.
+    fields = ignored.stdout.split(b"\0")
+    if (ignored.returncode == 0 and len(fields) == 4 * len(paths) + 1 and not fields[-1]
+            and fields[3::4] == [os.fsencode(p) for p in paths]
+            and all(pattern and not pattern.startswith(b"!") for pattern in fields[2::4])):
+        tracked = subprocess.run(["git", "ls-files", "-z", "--", *paths],
+                                 cwd=target, capture_output=True, check=False)
+        if not tracked.returncode and not tracked.stdout:
+            return
+    raise ValueError("all lifecycle state, locks and revocation markers must be ignored and untracked")
+
+
 def handle(target: Path, provider: str, event: str, payload: dict, *,
            bind: dict | None = None, now: float | None = None, procedural: bool = False,
            source_contour: bool = False) -> dict:
@@ -439,12 +461,7 @@ def handle(target: Path, provider: str, event: str, payload: dict, *,
     if not source_contour:
         assert_write_compatible(target, tool_name="run_lifecycle_checkpoint.py")
     state_path = target / runtime_directory(source_contour) / (digest(session_id.encode()) + ".json")
-    from target_validation_support import GitEvidenceView
-    git = GitEvidenceView(target)
-    for runtime in (state_path, state_path.with_suffix(".lock"), state_path.with_suffix(".interrupted")):
-        relative = runtime.relative_to(target).as_posix()
-        if git.is_ignored(relative) is not True or git.is_tracked(relative) is not False:
-            raise ValueError("all lifecycle state, locks and revocation markers must be ignored and untracked")
+    _require_private_runtime(target, state_path)
     lock = safe_output(target, state_path.with_suffix(".lock"))
     lock.parent.mkdir(parents=True, exist_ok=True)
     safe_output(target, lock)

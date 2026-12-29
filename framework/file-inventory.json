@@ -104,7 +104,7 @@
     {
       "path": "framework/catalog/support/context-index.json",
       "rule_ids": [],
-      "sha256": "8ea8e5fe896d2d0957ba51af87da6e29defa907da2ac6bf4ab6186932995e732"
+      "sha256": "04ff650c8ee518542b5b1d6635b6118307c4207d6757846f65093cec09b08c34"
     },
     {
       "path": "framework/change-packages.md",
@@ -140,7 +140,7 @@
     {
       "path": "framework/context-index.json",
       "rule_ids": [],
-      "sha256": "43ee3d8375ff0a3ea98fe1ecd075721477da7393099c7fd85b25a20da9f46097"
+      "sha256": "55487675e5bb57b0ce73cfa316e0377cb826d742882aa14233cd5190d5bc3a3e"
     },
     {
       "path": "framework/context-profiles.md",
@@ -417,7 +417,7 @@
     {
       "path": "framework/task-state-delivery.md",
       "rule_ids": [],
-      "sha256": "5f54ec21c3e6d007f15dbb98547e54c16ba60436d52b4341647684b79beab1ff"
+      "sha256": "6bd407db62d2462ada97e95aabaebc70ad4ee46f2803253b573f4f3b767d2a0e"
     },
     {
       "path": "framework/team-collaboration.md",
@@ -434,7 +434,7 @@
     {
       "path": "framework/test-execution-selection.md",
       "rule_ids": [],
-      "sha256": "31462202b07a7d03e6106616e8431698aea340d428e1eeedc9be4bdca59f7e20"
+      "sha256": "fd6f0d88c1c80c89982ae9185621041d98fbd7eb1aaadaf2a66e156e9a092822"
     },
     {
       "path": "framework/test-first-development.md",
@@ -456,8 +456,8 @@
       "sha256": "dc1b84f72ca465f735d51ee5de02d3c26fd8054688556b4f11c1663eddc239da"
     }
   ],
-  "framework_version": "0.1.0-alpha.148",
+  "framework_version": "0.1.0-alpha.149",
   "inventory_kind": "alatyr-framework-files",
   "schema_version": 1,
-  "template_version": 143
+  "template_version": 144
 }

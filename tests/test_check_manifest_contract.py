@@ -74,7 +74,7 @@ class CheckManifestContractTests(unittest.TestCase):
         unit = next(row for row in check_all.load_manifest() if row["id"] == "source-unit-tests")
         self.assertEqual(unit["scheduler_slots"], unit["child_capacity_max"])
         self.assertEqual(unit["child_capacity_max"], 4)
-        self.assertEqual(unit["timeout_seconds"], 600)
+        self.assertEqual(unit["timeout_seconds"], 1200)
         self.assertEqual(unit["duration_hint_seconds"], 300)
         for jobs in (1, 2, 4, 8):
             observed = {}

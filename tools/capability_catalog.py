@@ -19,14 +19,22 @@ ALLOWED_MODULE_KINDS = {
 
 
 def load_catalog(path: Path = CATALOG_PATH) -> dict[str, Any]:
-    data = json.loads(path.read_text(encoding="utf-8"))
+    return parse_catalog(path.read_bytes())
+
+
+def parse_catalog(raw: bytes) -> dict[str, Any]:
+    data = json.loads(raw.decode("utf-8"))
     if not isinstance(data, dict) or data.get("schema_version") != 1:
         raise ValueError("invalid capability catalog")
     return data
 
 
 def load_modules(path: Path = CATALOG_PATH) -> dict[str, dict[str, Any]]:
-    modules = load_catalog(path).get("modules")
+    return catalog_modules(load_catalog(path))
+
+
+def catalog_modules(data: dict[str, Any]) -> dict[str, dict[str, Any]]:
+    modules = data.get("modules")
     if not isinstance(modules, dict):
         raise ValueError("invalid capability catalog")
     if not all(isinstance(key, str) and isinstance(value, dict) for key, value in modules.items()):

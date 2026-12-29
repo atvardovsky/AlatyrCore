@@ -12,6 +12,7 @@ import tempfile
 from pathlib import Path
 from typing import Any
 
+from owned_process import group_options, terminate_tree
 from runtime_store import MAX_BLOB_BYTES, put as store_put
 
 
@@ -34,21 +35,30 @@ def _target(value: str) -> Path:
     return target
 
 
-def _read_stream(stream, limit: int) -> tuple[bytes, bool, int]:
-    stream.flush()
-    size = os.fstat(stream.fileno()).st_size
-    stream.seek(0)
-    data = stream.read(limit)
-    return data, size > limit, size
-
-
-def _combined(stdout: bytes, stderr: bytes) -> bytes:
-    parts = []
-    if stdout:
-        parts.append(b"=== stdout ===\n" + stdout)
-    if stderr:
-        parts.append(b"=== stderr ===\n" + stderr)
-    return b"\n".join(parts) if parts else b""
+def _capture(stdout, stderr, preview_limit: int):
+    """Keep the original artifact prefix and the real end of the last stream."""
+    for stream in (stdout, stderr):
+        stream.flush()
+    sizes = [os.fstat(stream.fileno()).st_size for stream in (stdout, stderr)]
+    chunks = []
+    total = 0
+    last = None
+    for stream, size, label in zip((stdout, stderr), sizes, (b"=== stdout ===\n", b"=== stderr ===\n")):
+        if not size:
+            continue
+        last = stream
+        header = (b"\n" if total else b"") + label
+        total += len(header) + size
+        chunks.append(header)
+        stream.seek(0)
+        chunks.append(stream.read(max(0, MAX_BLOB_BYTES - (total - size))))
+    stored = b"".join(chunks)[:MAX_BLOB_BYTES]
+    if total > len(stored) and last is not None:
+        last.seek(max(0, sizes[1 if last is stderr else 0] - preview_limit))
+        tail = last.read(preview_limit)
+    else:
+        tail = stored[-preview_limit:]
+    return stored, tail, total, *sizes
 
 
 def _summary(exit_code: int, stdout: str, stderr: str) -> str:
@@ -68,7 +78,8 @@ def _run(
     *,
     shell: bool,
     timeout: int,
-) -> tuple[int, bool, bytes, bytes, bytes, bool, int, int]:
+    preview_limit: int = DEFAULT_INLINE_BYTES,
+) -> tuple[int, bool, bytes, bytes, int, int, int]:
     if not command:
         raise CommandError("a command is required after --")
     with tempfile.TemporaryFile() as out, tempfile.TemporaryFile() as err:
@@ -80,32 +91,25 @@ def _run(
                 stdout=out,
                 stderr=err,
                 shell=shell,
+                **group_options(),
             )
         except FileNotFoundError:
             message = f"command not found: {command[0]}\n".encode()
-            return 127, False, message, b"", message, False, len(message), 0
+            return 127, False, message, message, len(message), len(message), 0
         timed_out = False
         try:
             process.wait(timeout=timeout)
         except subprocess.TimeoutExpired:
             timed_out = True
-            process.kill()
-            process.wait()
-        stdout, stdout_truncated, stdout_size = _read_stream(out, MAX_BLOB_BYTES)
-        stderr, stderr_truncated, stderr_size = _read_stream(err, MAX_BLOB_BYTES)
+            terminate_tree(process)
+        except KeyboardInterrupt:
+            terminate_tree(process)
+            raise
         exit_code = 124 if timed_out else process.returncode
         if exit_code is not None and exit_code < 0:
             exit_code = 128 + abs(exit_code)
-        return (
-            int(exit_code if exit_code is not None else 1),
-            timed_out,
-            stdout,
-            stderr,
-            _combined(stdout, stderr),
-            stdout_truncated or stderr_truncated,
-            stdout_size,
-            stderr_size,
-        )
+        return (int(exit_code if exit_code is not None else 1), timed_out,
+                *_capture(out, err, preview_limit))
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -141,19 +145,13 @@ def main() -> int:
             command = command[1:]
         if not command:
             raise CommandError("a command is required after --")
-        (
-            exit_code,
-            timed_out,
-            stdout,
-            stderr,
-            combined,
-            capture_truncated,
-            stdout_size,
-            stderr_size,
-        ) = _run(target, command, shell=args.shell, timeout=args.timeout)
-        stored = combined[:MAX_BLOB_BYTES]
-        store_truncated = len(combined) > MAX_BLOB_BYTES
-        summary = (args.summary or _summary(exit_code, stdout.decode("utf-8", "replace"), stderr.decode("utf-8", "replace")))[:1000]
+        preview_limit = max(4096, args.max_inline_bytes)
+        exit_code, timed_out, stored, tail, total, stdout_size, stderr_size = _run(
+            target, command, shell=args.shell, timeout=args.timeout, preview_limit=preview_limit)
+        capture_truncated = stdout_size > MAX_BLOB_BYTES or stderr_size > MAX_BLOB_BYTES
+        store_truncated = total > len(stored)
+        summary = (args.summary or _summary(exit_code, stored[:4096].decode("utf-8", "replace"),
+                                            tail[-4096:].decode("utf-8", "replace")))[:1000]
         try:
             record = store_put(
                 target,
@@ -165,18 +163,7 @@ def main() -> int:
         except (OSError, ValueError) as exc:
             print(f"FAIL: bounded-run could not store output: {exc}", file=sys.stderr)
             return 2
-        total = len(combined)
-        if total <= args.max_inline_bytes:
-            inline = combined.decode("utf-8", "replace")
-            inline_truncated = False
-        else:
-            # Keep the head to explain the command and the tail where failures usually are.
-            head = combined[: min(1024, args.max_inline_bytes // 2)].decode("utf-8", "replace")
-            tail_budget = max(0, args.max_inline_bytes - len(head.encode()))
-            tail = _tail_from_bytes(combined, tail_budget, args.tail_lines)
-            inline = head + ("\n...[bounded tail]...\n" if tail else "") + tail
-            inline = inline[: args.max_inline_bytes]
-            inline_truncated = True
+        inline, inline_truncated = _preview(stored, tail, total, args.max_inline_bytes, args.tail_lines)
         result: dict[str, Any] = {
             "schema_version": SCHEMA_VERSION,
             "kind": "bounded-run",
@@ -212,12 +199,22 @@ def main() -> int:
         return 2
 
 
-def _tail_from_bytes(data: bytes, max_bytes: int, lines: int) -> str:
-    if max_bytes <= 0:
-        return ""
-    tail = "\n".join(data.decode("utf-8", "replace").splitlines()[-lines:])
-    raw = tail.encode("utf-8")
-    return raw[-max_bytes:].decode("utf-8", "replace")
+def _preview(stored: bytes, tail: bytes, total: int, limit: int, lines: int) -> tuple[str, bool]:
+    """Include the separator in the UTF-8 byte budget. Prefer the actual failure tail."""
+    if total <= limit:
+        raw = stored.decode("utf-8", "replace")
+        if len(raw.encode("utf-8")) <= limit:
+            return raw, False
+    if not limit:
+        return "", bool(total)
+    marker = b"\n...[bounded tail]...\n"
+    if limit < len(marker) + 16:
+        marker = b""
+    head_size = min(1024, (limit - len(marker)) // 2) if marker else 0
+    head = stored[:head_size].decode("utf-8", "ignore")
+    budget = limit - len(head.encode("utf-8")) - len(marker)
+    final = "\n".join(tail[-budget:].decode("utf-8", "replace").splitlines()[-lines:])
+    return head + marker.decode("ascii") + final.encode("utf-8")[-budget:].decode("utf-8", "ignore"), True
 
 
 if __name__ == "__main__":

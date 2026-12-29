@@ -10,7 +10,7 @@ import os
 import shutil
 import sys
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Iterable
 
@@ -33,6 +33,15 @@ class Candidate:
     newest_mtime: float
     kind: str
     allowed_root: Path
+    identity: tuple[int, int, int] = field(init=False, repr=False)
+
+    def __post_init__(self):
+        info = self.path.lstat()
+        object.__setattr__(self, "identity", (info.st_dev, info.st_ino, info.st_ctime_ns))
+
+    def unchanged(self) -> bool:
+        info = self.path.lstat()
+        return self.identity == (info.st_dev, info.st_ino, info.st_ctime_ns)
 
     def as_json(self, now: float) -> dict[str, Any]:
         return {
@@ -44,7 +53,7 @@ class Candidate:
 
 
 def _target(value: str) -> Path:
-    target = Path(value).expanduser().resolve()
+    target = explicit_directory(Path(value).expanduser(), "target")
     if not target.is_dir():
         raise GuardError(f"target is not a directory: {value}")
     return target
@@ -55,30 +64,39 @@ def _allocated(stat: os.stat_result) -> int:
     return blocks * 512 if blocks else stat.st_size
 
 
-def entry_stats(path: Path) -> tuple[int, float]:
+def entry_stats(path: Path, *, for_cleanup: bool = False) -> tuple[int, float]:
     """Return allocated bytes and newest mtime without following symlinks."""
 
-    try:
-        info = path.lstat()
-    except OSError:
-        return 0, 0.0
+    info = path.lstat()
     if path.is_symlink() or not path.is_dir():
         return _allocated(info), info.st_mtime
     total = 0
-    newest = 0.0
+    newest = info.st_mtime if for_cleanup else 0.0
+
+    def unreadable(error):
+        raise error
+
     for directory, dirnames, filenames in os.walk(
-        path, topdown=True, followlinks=False
+        path, topdown=True, followlinks=False, onerror=unreadable
     ):
         current = Path(directory)
-        dirnames[:] = [
-            name for name in dirnames if not (current / name).is_symlink()
-        ]
+        if for_cleanup and (any(name.lower() == ".git" for name in dirnames) or ".git" in filenames):
+            raise GuardError(f"refusing to prune a working copy: {path}")
+        if for_cleanup and current != path and (os.path.ismount(current) or _redirect(current)):
+            raise GuardError(f"refusing nested mount or junction under: {path}")
+        if for_cleanup and current != path:
+            newest = max(newest, current.lstat().st_mtime)
+        keep = []
+        for name in dirnames:
+            directory_path = current / name
+            if _redirect(directory_path):
+                newest = max(newest, directory_path.lstat().st_mtime)
+            else:
+                keep.append(name)
+        dirnames[:] = keep
         for name in filenames:
             child = current / name
-            try:
-                child_info = child.lstat()
-            except OSError:
-                continue
+            child_info = child.lstat()
             total += _allocated(child_info)
             newest = max(newest, child_info.st_mtime)
     return total, newest or info.st_mtime
@@ -91,15 +109,38 @@ def _inside(path: Path, root: Path) -> bool:
         return False
 
 
+def protected_locations() -> set[Path]:
+    """Never select an active owner or an ancestor containing its live files."""
+    protected = set()
+    for item in (Path.cwd(), Path(__file__), Path(sys.prefix), Path(sys.base_prefix), Path(sys.executable)):
+        for path in (item.absolute(), item.resolve()):
+            protected.add(path)
+            protected.update(path.parents)
+    return protected
+
+
+def _redirect(path: Path) -> bool:
+    return path.is_symlink() or getattr(path, "is_junction", lambda: False)()
+
+
+def explicit_directory(path: Path, label: str) -> Path:
+    """Check user-selected boundaries before resolution can erase a redirect."""
+    absolute = path.absolute()
+    for part in (absolute, *absolute.parents):
+        if _redirect(part):
+            raise GuardError(f"{label} must not cross a symlink or junction: {part}")
+    return absolute.resolve(strict=True)
+
+
 def _target_root(target: Path, value: str) -> Path:
     relative = Path(value)
     if relative.is_absolute():
         raise GuardError(f"target root must be relative: {value}")
-    root = (target / relative).resolve()
+    if ".." in relative.parts or any(part.lower() == ".git" for part in relative.parts):
+        raise GuardError(f"target root escapes the allowed artifact boundary: {value}")
+    root = explicit_directory(target / relative, "target root")
     if not _inside(root, target) or root == target:
         raise GuardError(f"target root escapes the target: {value}")
-    if root.is_symlink():
-        raise GuardError(f"target root must not be a symlink: {value}")
     if not root.is_dir():
         raise GuardError(f"target root is not a directory: {value}")
     return root
@@ -116,10 +157,10 @@ def _target_candidates(
             keep: list[str] = []
             for name in dirnames:
                 child = current / name
-                if child.is_symlink():
+                if name.lower() == ".git" or _redirect(child) or os.path.ismount(child):
                     continue
                 if name in cache_names:
-                    size, newest = entry_stats(child)
+                    size, newest = entry_stats(child, for_cleanup=True)
                     if newest < cutoff:
                         yield Candidate(child, size, newest, "target-cache", root)
                     continue
@@ -127,9 +168,9 @@ def _target_candidates(
             dirnames[:] = keep
         return
     for child in sorted(root.iterdir()):
-        if child.is_symlink():
+        if _redirect(child):
             continue
-        size, newest = entry_stats(child)
+        size, newest = entry_stats(child, for_cleanup=True)
         if newest < cutoff:
             yield Candidate(child, size, newest, "target-artifact", root)
 
@@ -144,11 +185,11 @@ def _temp_candidates(
     if root.is_symlink() or not root.is_dir():
         raise GuardError(f"temporary root is not a regular directory: {root}")
     for child in sorted(root.iterdir()):
-        if child.is_symlink() or not any(
+        if _redirect(child) or not any(
             fnmatch.fnmatch(child.name, pattern) for pattern in patterns
         ):
             continue
-        size, newest = entry_stats(child)
+        size, newest = entry_stats(child, for_cleanup=True)
         if newest < cutoff:
             yield Candidate(child, size, newest, "temporary", root)
 
@@ -216,17 +257,26 @@ def _collect(args: argparse.Namespace, target: Path, now: float) -> list[Candida
     for value in args.cache_root:
         root = _target_root(target, value)
         candidates.extend(_target_candidates(root, cache_names, cutoff))
-    if args.temp_root:
+    if args.temp_root and (args.mode != "prune" or args.include_temp):
         if not args.temp_pattern:
             raise GuardError("--temp-root requires at least one --temp-pattern")
         temp_cutoff = now - args.temp_older_days * 86400
         for value in args.temp_root:
-            root = Path(value).expanduser().resolve()
+            root = explicit_directory(Path(value).expanduser(), "temporary root")
             candidates.extend(_temp_candidates(root, args.temp_pattern, temp_cutoff))
     unique: dict[str, Candidate] = {}
+    protected = protected_locations()
     for candidate in candidates:
-        unique.setdefault(str(candidate.path.resolve()), candidate)
-    return sorted(unique.values(), key=lambda item: item.bytes, reverse=True)
+        resolved = candidate.path.resolve()
+        if resolved in protected:
+            raise GuardError(f"refusing to select an active directory or runtime: {resolved}")
+        if target.is_relative_to(resolved) or ".git" in (part.lower() for part in resolved.parts):
+            raise GuardError("refusing to select the project, an ancestor or Git metadata")
+        unique.setdefault(str(resolved), candidate)
+    # A nested cache and its enclosing artifact must not be counted or removed twice.
+    return sorted((item for item in unique.values()
+                   if not any(str(parent) in unique for parent in item.path.parents)),
+                  key=lambda item: item.bytes, reverse=True)
 
 
 def _audit(args: argparse.Namespace) -> int:
@@ -303,12 +353,19 @@ def _preflight(args: argparse.Namespace) -> int:
 
 def _remove(candidate: Candidate) -> None:
     path = candidate.path
-    if path.is_symlink():
+    if path in protected_locations():
+        raise GuardError(f"refusing to remove an active directory or runtime: {path}")
+    if _redirect(path) or _redirect(candidate.allowed_root) or any(
+            _redirect(parent) for parent in path.parents if parent.is_relative_to(candidate.allowed_root)):
         raise GuardError(f"refusing to remove symlink: {path}")
-    if not _inside(path, candidate.allowed_root) or path.resolve() == candidate.allowed_root:
+    if path.absolute() != path.resolve(strict=True):
+        raise GuardError(f"candidate path changed during review: {path}")
+    if not path.is_relative_to(candidate.allowed_root) or path == candidate.allowed_root:
         raise GuardError(f"path escapes its allowed root: {path}")
     if os.path.ismount(path):
         raise GuardError(f"refusing to remove a mount point: {path}")
+    if not candidate.unchanged() or entry_stats(path, for_cleanup=True) != (candidate.bytes, candidate.newest_mtime):
+        raise GuardError(f"candidate changed during review: {path}")
     if path.is_dir():
         shutil.rmtree(path)
     else:
@@ -325,8 +382,6 @@ def _prune(args: argparse.Namespace) -> int:
         )
     now = time.time()
     candidates = _collect(args, target, now)
-    if not args.include_temp:
-        candidates = [item for item in candidates if item.kind != "temporary"]
     removed: list[dict[str, Any]] = []
     failed: list[dict[str, Any]] = []
     if args.apply:

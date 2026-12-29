@@ -1,9 +1,11 @@
 # Validation Lanes
 
-Use this source-tool feature only for expensive registered commands. It extends
+Automated tests through the guarded launcher require a lane. For other registered
+commands, adopt one when expensive. It extends
 the [existing delivery gate](assistant-lifecycle-hooks.md#request-bound-review),
 not product test selection, review approval, or required coverage. Unconfigured
-commands do not read a lane policy, open a journal, or launch a discovery probe.
+non-test commands do not read a lane policy, open a journal, or launch a discovery probe.
+Unconfigured automated tests are blocked, not executed via the direct route.
 
 ## Adopt an Objective
 
@@ -29,6 +31,7 @@ baseline alongside existing execution inputs. Example shape:
       "commands": {
         "review-browser": {
           "probe": "list-review-cases",
+          "cleanup_verifier": "check-owned-resources",
           "expected_cases": ["review:open", "review:save"],
           "material_inputs": {"source": "evidence/review-source.json"},
           "artifact": null
@@ -94,10 +97,26 @@ For automated tests, the runner writes its bounded case map to
 ```
 
 Account for every selected ID as `passed`, `failed`, or `not-run`; cleanup
-is `passed`, `failed`, or `not-applicable`. Retained case observations can
+must be `passed`. Neither failure nor `not-applicable` permits continuation.
+The runner registers owned resources under `ALATYR_VALIDATION_ATTEMPT`.
+Register a distinct read-only metadata command as `cleanup_verifier`. It must
+inspect that attempt's actual owned processes and resources, not just echo the
+child's report. Return `{"schema_version":1,"attempt_id":"<current id>","cleanup":"passed"}`
+only when stopped. Never terminate unrelated processes. The launcher checks
+the binding, not the truth of a target-owned probe. A pending cleanup marker
+blocks other objectives in the shared Git directory. Reconcile with the owner
+after interruption; a reviewed repair must reverify the prior attempt before
+relaunch. No budget or permission is renewed. Retained case observations can
 inform a separately authorized focused selection when still applicable.
 A cleanup failure does not relabel failed or passed assertions, and passed
 assertions do not waive cleanup, current proof, coverage or acceptance.
+
+Interrupted builds also reserve the shared lane. A reviewed execution repair
+must use the original worktree, objective, cleanup command and bound verifier
+inputs. Non-test lanes can register a cleanup verifier; without one, recovery
+needs independent review of the attempt's cleanup evidence. Reconcile legacy
+reservations with the owner, never by substituting a new probe. Discovery,
+cleanup, artifact verification and the child must use distinct argument lists.
 
 ## Artifact Reuse
 

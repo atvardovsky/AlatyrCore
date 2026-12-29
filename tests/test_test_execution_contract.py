@@ -167,6 +167,46 @@ class TestExecutionContractTests(unittest.TestCase):
     def failures(self, value):
         return self.contract.evidence_failures(value, self.policy["commands"][0], self.policy["execution_contract"])
 
+    def test_schema_reuse_checks_current_bytes_and_every_payload(self):
+        from unittest.mock import patch
+        import test_execution_contract as contract
+
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory).resolve() / "testing.json"
+            original = contract.SCHEMA.read_bytes()
+            path.write_bytes(original)
+            for legacy in contract.SCHEMA.parent.glob("test-execution-contract-v*.schema.json"):
+                shutil.copyfile(legacy, path.parent / legacy.name)
+            contract._check_schema_text.cache_clear()
+            self.addCleanup(contract._check_schema_text.cache_clear)
+            with patch.object(contract, "SCHEMA", path), patch.object(
+                contract.Draft202012Validator, "check_schema",
+                wraps=contract.Draft202012Validator.check_schema,
+            ) as check:
+                first = TestExecutionContract()
+                first.schema["$defs"].clear()
+                second = TestExecutionContract()
+                self.assertEqual(check.call_count, 1)
+                self.assertEqual(second.policy_failures(policy()), [])
+                self.assertTrue(second.policy_failures({}))
+                checked = check.call_count
+                stamp = path.stat()
+                changed = json.loads(original)
+                changed["type"] = "invalid-type"
+                payload = json.dumps(changed).encode()
+                self.assertLessEqual(len(payload), len(original))
+                path.write_bytes(payload.ljust(len(original)))
+                os.utime(path, ns=(stamp.st_atime_ns, stamp.st_mtime_ns))
+                for _ in range(2):
+                    with self.assertRaisesRegex(ValueError, "invalid testing schema"):
+                        TestExecutionContract()
+                self.assertEqual(check.call_count, checked + 2)
+                path.write_bytes(original)
+                self.assertEqual(TestExecutionContract().policy_failures(policy()), [])
+                path.unlink()
+                with self.assertRaises(ValueError):
+                    TestExecutionContract()
+
     def test_valid_policy_and_full_result(self):
         self.assertEqual(self.contract.policy_failures(self.policy), [])
         self.assertEqual(self.failures(record()), [])

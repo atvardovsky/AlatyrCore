@@ -84,6 +84,30 @@ class BoundedRunTests(unittest.TestCase):
         self.assertIn("=== stderr ===", payload["inline"])
         self.assertIn("problem", payload["inline"])
 
+    def test_inline_uses_utf8_bytes_and_keeps_final_failure(self):
+        for limit in (0, 7, 23, 65, 256):
+            result = self.run_python("import sys; sys.stdout.buffer.write(bytes([255])+('\u6f22'*100+'END!').encode())",
+                                     "--max-inline-bytes", str(limit))
+            self.assertEqual(result.returncode, 0, result.stderr)
+            row = json.loads(result.stdout)
+            self.assertLessEqual(len(row["inline"].encode()), limit)
+            self.assertTrue(row["inline_truncated"])
+            if limit:
+                self.assertTrue(row["inline"].endswith("END!"), row["inline"])
+
+    def test_actual_tail_is_not_the_end_of_the_retained_prefix(self):
+        from unittest.mock import patch
+        import bounded_run
+        with tempfile.TemporaryFile() as output, tempfile.TemporaryFile() as error:
+            output.write(b"start" + b"x" * 5000)
+            error.write(b"final failure")
+            with patch.object(bounded_run, "MAX_BLOB_BYTES", 128):
+                saved, tail, total, out_size, err_size = bounded_run._capture(output, error, 64)
+            self.assertEqual(len(saved), 128)
+            self.assertNotIn(b"final failure", saved)
+            self.assertEqual(tail, b"final failure")
+            self.assertEqual(total, out_size + err_size + len(b"=== stdout ===\n\n=== stderr ===\n"))
+
     def test_timeout_returns_124_and_stores_partial_output(self) -> None:
         result = self.run_python(
             "import time; print('started', flush=True); time.sleep(2)",

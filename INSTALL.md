@@ -81,13 +81,14 @@ Before creating files in the target repository, inspect:
 - glossaries, terminology docs, acronym lists, data dictionaries, schemas,
   APIs, naming rules, ambiguous terms, and terminology validation
 - package/build files
-- source roots, languages, frameworks, structured comment or docstring
-  conventions, public symbol boundaries, documentation generators, generated
-  references, and documentation lint or publication rules
-- test folders and test conventions
-- test-first/TDD policy, defect and regression patterns, test levels, commands,
-  fixtures, isolation, exceptions, feedback time, CI, and merge requirements
-- CI files and validation commands
+- source roots, languages, frameworks, comments/docstrings, public boundaries,
+  documentation generators, derived references, lint and publication rules
+- test directories/conventions, TDD, regressions, levels, fixtures, isolation,
+  exceptions, feedback times, CI, validation commands and merge gates
+- install/upgrade: for guarded test lanes, inspect evidence that excess
+  discovery blocks setup and unresolved cleanup blocks retry. Report missing
+  proof or non-adoption. Configuration cannot prove interception; run only
+  with separate authorization.
 - security, live-service, credential, and destructive-operation policies
 - diagram sources, visual artifacts, and generated files
 - skills, prompts, third-party assistant infrastructure, and provenance notes

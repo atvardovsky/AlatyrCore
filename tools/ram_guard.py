@@ -7,6 +7,7 @@ import argparse
 import ctypes
 import fnmatch
 import json
+import os
 import re
 import shutil
 import subprocess
@@ -15,7 +16,7 @@ import time
 from pathlib import Path
 from typing import Any
 
-from disk_guard import Candidate, GuardError, _remove, entry_stats
+from disk_guard import Candidate, GuardError, _redirect, _remove, entry_stats, explicit_directory, protected_locations
 
 SCHEMA_VERSION = 1
 DEFAULT_OLDER_DAYS = 1
@@ -237,29 +238,35 @@ def _candidates(
     if not patterns:
         return []
     result: list[Candidate] = []
+    protected = protected_locations()
     for child in sorted(root.iterdir()):
-        if child.is_symlink() or not any(
+        if _redirect(child) or not any(
             fnmatch.fnmatch(child.name, pattern) for pattern in patterns
         ):
             continue
-        size, newest = entry_stats(child)
+        if child in protected or child.name.lower() == ".git" or os.path.ismount(child):
+            continue
+        size, newest = entry_stats(child, for_cleanup=True)
         if newest < cutoff and not _is_active(child, open_paths):
             result.append(Candidate(child, size, newest, "shm-artifact", root))
     return result
 
 
 def _top_entries(
-    root: Path, patterns: list[str], limit: int, open_paths: set[Path] | None
+    root: Path, patterns: list[str], limit: int, open_paths: set[Path] | None,
+    measured: dict[Path, tuple[int, float]] | None = None,
 ) -> list[dict[str, Any]]:
+    if limit <= 0:
+        return []
     rows = []
     for child in root.iterdir():
-        if child.is_symlink():
+        if _redirect(child):
             continue
         if patterns and not any(
             fnmatch.fnmatch(child.name, pattern) for pattern in patterns
         ):
             continue
-        size, newest = entry_stats(child)
+        size, newest = measured[child] if measured and child in measured else entry_stats(child)
         rows.append(
             {
                 "path": str(child),
@@ -276,7 +283,7 @@ def _audit(args: argparse.Namespace) -> int:
     root = _shm_root(args.shm_root)
     now = time.time()
     meminfo = read_memory(Path(args.meminfo).expanduser() if args.meminfo else None)
-    open_paths = _open_paths()
+    open_paths = _open_paths() if root and (args.pattern or args.top) else None
     cutoff = now - args.older_than_days * 86400
     candidates = _candidates(root, args.pattern, cutoff, open_paths) if root else []
     result = {
@@ -285,7 +292,8 @@ def _audit(args: argparse.Namespace) -> int:
         "shm_root": str(root) if root else None,
         "memory": _memory_view(meminfo),
         "shm": _shm_view(root) if root else None,
-        "top": _top_entries(root, args.pattern, args.top, open_paths) if root else [],
+        "top": _top_entries(root, args.pattern, args.top, open_paths,
+                            {item.path: (item.bytes, item.newest_mtime) for item in candidates}) if root else [],
         "candidates": [candidate.as_json(now) for candidate in candidates],
         "reclaimable_bytes": sum(candidate.bytes for candidate in candidates),
         "active_detection": "available" if open_paths is not None else "unavailable",
@@ -446,11 +454,14 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 def _shm_root(value: str | None) -> Path | None:
-    root = Path(value).expanduser().resolve() if value else _default_shm_root()
+    root = Path(value).expanduser() if value else _default_shm_root()
     if root is None:
         return None
-    if root.is_symlink() or not root.is_dir():
+    root = explicit_directory(root, "shared-memory root")
+    if not root.is_dir():
         raise GuardError(f"shared-memory root is not a regular directory: {root}")
+    if not root.name or any(part.lower() == ".git" for part in root.parts):
+        raise GuardError("shared-memory root must not be a filesystem root or Git metadata")
     return root
 
 

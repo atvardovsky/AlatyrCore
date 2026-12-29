@@ -9,7 +9,7 @@ import hashlib
 from pathlib import Path
 from typing import Any
 
-from capability_catalog import load_modules
+from capability_catalog import parse_catalog, catalog_modules
 from adapter_health_views import finding_groups, tooling_comparison, work_overview, repair_plan
 
 from validate_target_adapter import (
@@ -47,16 +47,21 @@ def build_capability_advisory(
 
     source_catalog = framework_source / "framework" / "capabilities.json"
     target_catalog = target / ".ai" / "framework" / "capabilities.json"
-    try:
-        source_ids = set(load_modules(source_catalog))
-    except (OSError, ValueError, json.JSONDecodeError):
-        source_ids = set()
-        advisory["source_catalog_error"] = str(source_catalog)
-    try:
-        installed_ids = set(load_modules(target_catalog))
-    except (OSError, ValueError, json.JSONDecodeError):
-        installed_ids = set()
-        advisory["installed_catalog_error"] = str(target_catalog)
+    from target_adapter_validation.context import TargetRepositoryView
+
+    def inspect(root, path, label):
+        view = TargetRepositoryView(root.absolute())
+        try:
+            item = view.read_bytes_result(path.absolute(), max_bytes=1024 * 1024)
+            if item.value is not None and not view.finalize():
+                return set(catalog_modules(parse_catalog(item.value)))
+        except (OSError, ValueError, RecursionError):
+            pass
+        advisory[label + "_catalog_error"] = str(path)
+        return set()
+
+    source_ids = inspect(framework_source, source_catalog, "source")
+    installed_ids = inspect(target, target_catalog, "installed")
     advisory["available_in_source"] = sorted(source_ids - installed_ids)
     advisory["missing_from_installation"] = sorted(
         (set(requested) & source_ids) - installed_ids
@@ -64,6 +69,7 @@ def build_capability_advisory(
     advisory["unknown_to_source"] = sorted(set(requested) - source_ids)
     advisory["blocking"] = bool(
         advisory["missing_from_installation"] or advisory["unknown_to_source"]
+        or (requested and ("source_catalog_error" in advisory or "installed_catalog_error" in advisory))
     )
     return advisory
 
@@ -140,8 +146,17 @@ def health_payload(
     guard_view = TargetRepositoryView(target.resolve())
     guard_read = guard_view.read_bytes_result(target.resolve() / POLICY, max_bytes=MAX_INPUT_BYTES)
     payload["guard_activation"] = enforcement_status(guard_read.value)
+    from validation_lane_policy import POLICY as LANES, MAX_BYTES, readiness as test_readiness
+    test_read = guard_view.read_bytes_result(target.resolve() / ".ai/project/testing/test-first-policy.json",
+                                             max_bytes=MAX_INPUT_BYTES)
+    lane_read = (guard_view.read_bytes_result(target.resolve() / LANES, max_bytes=MAX_BYTES)
+                 if test_read.value is not None else None)
+    payload["validation_safety"] = test_readiness(test_read.value, lane_read.value if lane_read else None)
     if (guard_read.error and guard_read.status.state != TargetFileState.MISSING) or guard_view.finalize():
         payload["guard_activation"].update(state="unknown", diagnostic="Lifecycle policy is unreadable or changed during inspection.")
+        payload["validation_safety"]["state"] = "unknown"
+    if test_read.error and test_read.status.state != TargetFileState.MISSING:
+        payload["validation_safety"]["state"] = "unknown"
     payload["checkout_context"] = validator.git.checkout_context()
     if readiness is not None:
         payload["initialization_readiness"] = readiness
@@ -156,6 +171,7 @@ def health_payload(
         "state": "not-detected" if manifest_read.status.state == TargetFileState.MISSING else
                  "adapter-present" if manifest_read.value is not None else "unverified",
         "guard_state": payload["guard_activation"]["state"],
+        "validation_safety": payload["validation_safety"]["state"],
         "tooling_baseline": payload["tooling_comparison"]["state"],
         "scope": "current-worktree-only", "automatic_activation": False,
         "limitation": "Missing support does not prove intentional exclusion; disabled guards do not disable the whole adapter. Confirm target-owned branch/mode intent; never copy another worktree's adapter implicitly."}
@@ -219,6 +235,8 @@ def render_text(payload: dict[str, Any], *, mode: str = "doctor") -> str:
     lines = [
         f"Alatyr adapter health: {display(health.get('state'))}",
         "Guard activation: " + display(payload.get("guard_activation", {}).get("state")) + "; configuration is not verified interception",
+        "Test discovery and cleanup: " + display(payload.get("validation_safety", {}).get("state"))
+        + "; required for guarded tests, not automatic shell interception",
         f"Installation state: {display(payload.get('installation_state'))}",
         "Adapter applicability: " + display(payload.get("adapter_applicability", {}).get("state")) + "; current worktree only",
         (

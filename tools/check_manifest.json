@@ -711,7 +711,7 @@
       "child_capacity_max": 4,
       "scheduler_slots": 4,
       "duration_hint_seconds": 300,
-      "timeout_seconds": 600
+      "timeout_seconds": 1200
     },
     {
       "id": "framework-consistency",

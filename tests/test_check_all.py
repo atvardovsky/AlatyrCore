@@ -536,8 +536,9 @@ class CheckGraphTests(unittest.TestCase):
 
         from unittest.mock import patch
 
-        with patch("check_all.git_changed_paths", return_value=["docs/human/faq.md"]):
+        with patch("check_all.git_changed_paths", return_value=["docs/human/faq.md"]) as discover:
             plan = select_check_plan(checks, "micro", "HEAD~1", platform="linux")
+        discover.assert_called_once()
 
         self.assertFalse(plan.escalated_from_micro)
         self.assertEqual(plan.effective_profile, "micro")
@@ -566,8 +567,9 @@ class CheckGraphTests(unittest.TestCase):
 
         from unittest.mock import patch
 
-        with patch("check_all.git_changed_paths", return_value=["README.md"]):
+        with patch("check_all.git_changed_paths", return_value=["README.md"]) as discover:
             plan = select_check_plan(checks, "micro", "HEAD~1", platform="linux")
+        discover.assert_called_once()
 
         self.assertTrue(plan.escalated_from_micro)
         self.assertEqual(plan.effective_profile, "fast")
@@ -595,8 +597,9 @@ class CheckGraphTests(unittest.TestCase):
 
         from unittest.mock import patch
 
-        with patch("check_all.git_changed_paths", return_value=["docs/human/faq.md"]):
+        with patch("check_all.git_changed_paths", return_value=["docs/human/faq.md"]) as discover:
             plan = select_check_plan(checks, "micro", "HEAD~1", platform="linux")
+        discover.assert_called_once()
 
         self.assertTrue(plan.escalated_from_micro)
         self.assertEqual(plan.effective_profile, "fast")
@@ -1212,6 +1215,45 @@ class CheckGraphTests(unittest.TestCase):
         self.assertEqual(
             environment["visible_environment"]["GITHUB_REF_NAME"], "v1.2.3"
         )
+
+    def test_test_rename_includes_the_removed_owner(self):
+        import subprocess
+        from unittest.mock import patch
+        from check_all import git_changed_paths
+        from check_source_unit_tests import focused_test_paths
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            def git(*args):
+                subprocess.run(["git", "-C", tmp, *args], check=True, capture_output=True)
+            git("init", "-q")
+            (root / "tests").mkdir()
+            (root / "tests/test_old.py").write_text("print(1)")
+            git("add", "tests")
+            git("-c", "user.name=Fixture", "-c", "user.email=test@example.invalid", "commit", "-qm", "base")
+            git("-c", "diff.renames=true", "mv", "tests/test_old.py", "tests/test_new.py")
+            (root / "space file").touch()
+            with patch("check_all.ROOT", root):
+                paths = git_changed_paths("HEAD")
+            self.assertEqual(paths, ["space file", "tests/test_new.py", "tests/test_old.py"])
+            self.assertIsNone(focused_test_paths(paths[1:], root=root))
+
+    def test_timeout_after_leader_exits_stops_pipe_holding_child(self):
+        import os
+        if os.name == "nt":
+            self.skipTest("POSIX orphan process group")
+        with tempfile.TemporaryDirectory() as tmp:
+            marker = Path(tmp) / "late"
+            child = ("import pathlib,signal,time; signal.signal(signal.SIGTERM,signal.SIG_IGN); "
+                     "print('ready',flush=True); time.sleep(2); "
+                     f"pathlib.Path({str(marker)!r}).touch()")
+            item = check("exited-parent")
+            item["command"] = ["-IS", "-c", "import subprocess,sys;"
+                               f"subprocess.Popen([sys.executable,'-IS','-c',{child!r}])"]
+            item["timeout_seconds"] = 1
+            result = run_check(item, None)
+            self.assertTrue(result.timed_out)
+            self.assertIn("ready", result.result[1])
+            self.assertFalse(marker.exists())
 
     def test_process_timeout_is_a_typed_runner_failure(self) -> None:
         item = check("timed-process")

@@ -79,6 +79,16 @@ Preserve every requested outcome across supporting scopes, workers and publicati
 Preparation is not delivery. A local blocker stops only dependent work. Partial
 handoffs name remaining outcomes and blockers/next actions, never replacing the
 parent request or requiring already-granted approval again.
+
+Diagnose delay, failure, surprise fan-out, oversized reads, missed estimates
+and uninformative repeats before continuing. On user delay signals, report the
+finding immediately. Separate timing from suspected causes; check usage,
+environment, scope and ownership. Fix the condition; compare time and coverage
+with the smallest equivalent proof. If blocked, propose a specific repair.
+No blind retries, default extensions or weaker gates. Record tool class, time,
+symptom, fix and result in bounded local history or session evidence; omit
+secrets and raw output.
+
 For repeated/costly work, distinguish useful evidence from activity using the
 [existing delivery history](test-execution-selection.md#delivery-efficiency).
 Keep original obligations visible while batching supporting work or releases;

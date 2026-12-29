@@ -31,7 +31,7 @@ def case_ids(value, label):
 
 def _probe(commands, identity, inputs, consumer):
     selected = commands.get(text(identity, "validation probe command"))
-    if selected is None or selected is consumer:
+    if selected is None or selected is consumer or selected.get("argv") == consumer.get("argv"):
         raise ValueError("validation probe requires a distinct registered command")
     execution = selected["execution"]
     argv = selected.get("argv")
@@ -79,13 +79,13 @@ def _retry(read, run, model, brief):
     return {**row, "independent_review": diagnosis != independent and reviewed(independent)}
 
 
-def resolve_lane(markers, read, policy, command, record, run, model, brief):
+def _selection(markers, configuration, command):
     if len(markers) != 1:
         raise ValueError("validation lane requires one canonical objective marker")
     identity = markers[0].removeprefix("alatyr:validation-lane:")
     if re.fullmatch(r"[a-z][a-z0-9-]{0,63}", identity) is None:
         raise ValueError("validation lane objective requires a stable lowercase ID")
-    configuration = fields(_object(read, POLICY), {"schema_version", "objectives"}, "validation lane policy")
+    configuration = fields(configuration, {"schema_version", "objectives"}, "validation lane policy")
     objectives = configuration["objectives"]
     if (type(configuration["schema_version"]) is not int or configuration["schema_version"] != 1
             or not isinstance(objectives, dict) or not 1 <= len(objectives) <= 64):
@@ -96,12 +96,60 @@ def resolve_lane(markers, read, policy, command, record, run, model, brief):
     entries = objective["commands"]
     if not isinstance(entries, dict) or not 1 <= len(entries) <= 64:
         raise ValueError("validation objective requires 1..64 registered command entries")
-    entry = fields(entries.get(command["id"]), {"probe", "expected_cases", "material_inputs", "artifact"},
+    testing = command["execution"]["kind"] == "automated-test"
+    required = {"probe", "expected_cases", "material_inputs", "artifact"}
+    if testing or (isinstance(entries.get(command["id"]), dict) and "cleanup_verifier" in entries[command["id"]]):
+        required.add("cleanup_verifier")
+    entry = fields(entries.get(command["id"]), required,
                    "selected lane command")
     cases = case_ids(entry["expected_cases"], "expected cases")
-    testing = command["execution"]["kind"] == "automated-test"
     if testing != bool(cases):
         raise ValueError("only automated-test lanes require a nonempty exact case selection")
+    return identity, limits, entry, cases
+
+
+def _test_probes(commands, entry, inputs, command):
+    preflight = _probe(commands, entry["probe"], inputs, command)
+    cleanup = _probe(commands, entry["cleanup_verifier"], inputs, command)
+    if cleanup == preflight or command["argv"] in (preflight, cleanup):
+        raise ValueError("discovery, test and cleanup verifier require distinct commands")
+    return preflight, cleanup
+
+
+def readiness(policy_raw, lane_raw):
+    """Report registration only, never native interception or resource safety."""
+    status = {"required_for_registered_tests": True, "interception_verified": False}
+    if policy_raw is None:
+        return {**status, "state": "no-policy"}
+    try:
+        policy = json_object(policy_raw, "testing policy")
+        commands = {item["id"]: item for item in policy["commands"]}
+        if len(commands) != len(policy["commands"]):
+            raise ValueError("duplicate registered command")
+        tests = [row for row in commands.values() if row["execution"]["kind"] == "automated-test"]
+        if not tests:
+            return {**status, "state": "no-registered-tests"}
+        if not lane_raw or len(lane_raw) > MAX_BYTES:
+            raise ValueError("register bounded native discovery and owned cleanup verification")
+        configuration = json_object(lane_raw, POLICY)
+        inputs = dict.fromkeys(path for item in commands.values() for key in ("configuration_paths", "harness_inputs")
+                               for path in item["execution"].get(key, []))
+        for command in tests:
+            markers = [item for item in command["execution"]["prerequisites"]
+                       if item.startswith("alatyr:validation-lane:")]
+            _, _, entry, _ = _selection(markers, configuration, command)
+            # At inspection time no launch record exists. Only check registration.
+            if not command.get("argv") or entry["artifact"] is not None:
+                raise ValueError("tests require exact argv and no artifact reuse")
+            _test_probes(commands, entry, inputs, command)
+        return {**status, "state": "registered-not-exercised"}
+    except (ValueError, KeyError, TypeError, AttributeError, IndexError):
+        return {**status, "state": "blocked", "diagnostic": "Check the objective, discovery, exact cases and cleanup verifier."}
+
+
+def resolve_lane(markers, read, policy, command, record, run, model, brief):
+    identity, limits, entry, cases = _selection(markers, _object(read, POLICY) if markers else {}, command)
+    testing = bool(cases)
     inputs = record["input_sha256"]
     roles = entry["material_inputs"]
     if not isinstance(roles, dict) or not 1 <= len(roles) <= 32:
@@ -114,7 +162,10 @@ def resolve_lane(markers, read, policy, command, record, run, model, brief):
             raise ValueError("validation lane material input must bind actual bytes: " + path)
         material_inputs[role] = inputs[path]
     commands = {item["id"]: item for item in policy["commands"]}
-    preflight = _probe(commands, entry["probe"], inputs, command)
+    if "cleanup_verifier" in entry:
+        preflight, cleanup = _test_probes(commands, entry, inputs, command)
+    else:
+        preflight, cleanup = _probe(commands, entry["probe"], inputs, command), None
     artifact = entry["artifact"]
     if artifact is not None:
         if testing or not command["execution"].get("harness_inputs"):
@@ -122,7 +173,15 @@ def resolve_lane(markers, read, policy, command, record, run, model, brief):
         spec = fields(artifact, {"receipt", "verifier"}, "artifact reuse")
         artifact = {"receipt": request_path(spec["receipt"]),
                     "argv": _probe(commands, spec["verifier"], inputs, command)}
+        if artifact["argv"] in (preflight, cleanup):
+            raise ValueError("artifact verifier must be distinct from discovery and cleanup")
+    cleanup_inputs = {}
+    if cleanup:
+        execution = commands[entry["cleanup_verifier"]]["execution"]
+        for path in (*execution["configuration_paths"], *execution.get("harness_inputs", [])):
+            cleanup_inputs[path] = inputs[path]
     return {"objective": identity, "limits": limits, "cases": cases, "probe_argv": preflight,
+            "cleanup_argv": cleanup, "cleanup_inputs": cleanup_inputs,
             "artifact": artifact, "retry": _retry(read, run, model, brief),
             "inputs": inputs, "material_inputs": material_inputs,
             "policy_sha256": record["policy_sha256"], "estimate": run["estimated_seconds"]}

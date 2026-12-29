@@ -12,6 +12,7 @@ import sys
 import tempfile
 from pathlib import Path
 
+from support_write_transaction import staged_batch
 from validate_target_adapter import git_branch_name, git_head_revision, parse_manifest
 from framework_source_binding import materialize_git_subtree, resolve_installed_commit
 from target_adapter_validation.context import TargetRepositoryView, TargetFileState
@@ -72,55 +73,21 @@ def previous_source_commit(source: Path, target: Path, version: str) -> str | No
 
 
 def replace_assessment_outputs(
-    staged_paths: list[Path], destination_paths: list[Path]
+    staged_paths: list[Path], destination_paths: list[Path], *, overwrite: bool = False
 ) -> None:
-    """Replace one assessment set and restore the previous set on failure."""
+    """Create new reports exclusively or replace the set on explicit request."""
 
     if len(staged_paths) != len(destination_paths) or not destination_paths:
         raise ValueError("assessment output sets must be non-empty and equal")
     output_dir = destination_paths[0].parent
+    if len(set(destination_paths)) != len(destination_paths):
+        raise ValueError("assessment outputs must be distinct")
     if any(path.parent != output_dir for path in destination_paths):
         raise ValueError("assessment outputs must share one directory")
     output_dir.mkdir(parents=True, exist_ok=True)
-    with tempfile.TemporaryDirectory(
-        prefix=".alatyr-assessment-backup-", dir=output_dir.parent
-    ) as directory:
-        backup_dir = Path(directory)
-        backups: list[tuple[Path, Path]] = []
-        installed: list[Path] = []
-        try:
-            for destination in destination_paths:
-                if destination.is_symlink() or (
-                    destination.exists() and not destination.is_file()
-                ):
-                    raise OSError(
-                        f"assessment output is not a regular file: {destination}"
-                    )
-                if destination.is_file():
-                    backup = backup_dir / destination.name
-                    os.replace(destination, backup)
-                    backups.append((destination, backup))
-            for staged, destination in zip(staged_paths, destination_paths):
-                os.replace(staged, destination)
-                installed.append(destination)
-        except OSError as exc:
-            rollback_errors: list[str] = []
-            for destination in reversed(installed):
-                try:
-                    destination.unlink(missing_ok=True)
-                except OSError as rollback_exc:
-                    rollback_errors.append(str(rollback_exc))
-            for destination, backup in reversed(backups):
-                try:
-                    os.replace(backup, destination)
-                except OSError as rollback_exc:
-                    rollback_errors.append(str(rollback_exc))
-            if rollback_errors:
-                raise OSError(
-                    f"assessment replacement failed ({exc}); rollback also failed: "
-                    + "; ".join(rollback_errors)
-                ) from exc
-            raise
+    with staged_batch(output_dir, ".alatyr-assessment-backup-") as install:
+        for staged, destination in zip(staged_paths, destination_paths):
+            install(staged, destination, overwrite=overwrite)
 
 
 def sha256(path: Path) -> str:
@@ -646,7 +613,7 @@ def execute_assessment(args: argparse.Namespace, validation_phase: str) -> int:
     try:
         replace_assessment_outputs(
             [migration_report, impact_report, validation_report, assessment_plan],
-            final_outputs,
+            final_outputs, overwrite=args.overwrite,
         )
     except (OSError, ValueError) as exc:
         print(f"Upgrade assessment replacement failed: {exc}", file=sys.stderr)

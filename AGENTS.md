@@ -107,6 +107,9 @@ policy wording.
 
 ## Operating Rules
 
+- Delay, failure or repetition: diagnose, fix, measure and record immediately
+  per `framework/task-state-delivery.md`.
+
 - Reconcile the newest request before continuing or answering
   (`ALATYR-AUTHORIZATION-001`); small tasks keep a source-linked brief inline.
 - Material source work follows `docs/source-self-application.md`.

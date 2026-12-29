@@ -19,7 +19,6 @@ import json
 import locale
 import os
 import platform
-import signal
 import shutil
 import string
 import subprocess
@@ -29,6 +28,8 @@ from dataclasses import dataclass
 from importlib.metadata import PackageNotFoundError, version as package_version
 from pathlib import Path
 from typing import Any
+
+from owned_process import group_options, terminate_tree
 
 from source_state import snapshot_changes, source_snapshot
 from source_check_manifest import (
@@ -183,26 +184,26 @@ def load_manifest() -> list[dict[str, Any]]:
 
 def git_changed_paths(ref: str) -> list[str]:
     result = subprocess.run(
-        ["git", "diff", "--name-only", ref, "--"],
+        ["git", "diff", "--no-renames", "--name-only", "-z", ref, "--"],
         cwd=ROOT,
         check=False,
         capture_output=True,
-        text=True,
+        timeout=30,
     )
     if result.returncode != 0:
-        raise ValueError(result.stderr.strip() or f"cannot compare changed paths with {ref}")
+        raise ValueError(result.stderr.decode(errors="replace").strip() or f"cannot compare changed paths with {ref}")
     untracked = subprocess.run(
-        ["git", "ls-files", "--others", "--exclude-standard"],
+        ["git", "ls-files", "--others", "--exclude-standard", "-z"],
         cwd=ROOT,
         check=False,
         capture_output=True,
-        text=True,
+        timeout=30,
     )
     if untracked.returncode != 0:
-        raise ValueError(untracked.stderr.strip() or "cannot list untracked paths")
+        raise ValueError(untracked.stderr.decode(errors="replace").strip() or "cannot list untracked paths")
     return sorted(
-        set(filter(None, result.stdout.splitlines()))
-        | set(filter(None, untracked.stdout.splitlines()))
+        set(filter(None, os.fsdecode(result.stdout).split("\0")))
+        | set(filter(None, os.fsdecode(untracked.stdout).split("\0")))
     )
 
 
@@ -310,6 +311,7 @@ def select_check_plan(
     *,
     platform: str | None = None,
     validation_stage: str = "acceptance",
+    _changed_snapshot: list[str] | None = None,
 ) -> SelectionResult:
     if not isinstance(validation_stage, str) or validation_stage not in {"source", "acceptance"}:
         raise ValueError("validation stage must be source or acceptance")
@@ -339,7 +341,8 @@ def select_check_plan(
         for check_id in selected_ids:
             note(check_id, "release-profile")
     elif profile == "micro":
-        changed = git_changed_paths(changed_from or default_changed_from())
+        baseline = changed_from or default_changed_from()
+        changed = git_changed_paths(baseline)
         full_checks = [
             check
             for check in checks
@@ -367,7 +370,7 @@ def select_check_plan(
                 note(check["id"], "micro-changed-path-trigger", [path])
         if escalation_reasons:
             fast_plan = select_check_plan(
-                checks, "fast", changed_from or default_changed_from(), platform=selected_platform
+                checks, "fast", baseline, platform=selected_platform, _changed_snapshot=changed
             )
             return SelectionResult(
                 selected=fast_plan.selected,
@@ -401,7 +404,7 @@ def select_check_plan(
 
     fell_back_to_full = False
     if profile == "fast" and changed_from:
-        changed = git_changed_paths(changed_from)
+        changed = git_changed_paths(changed_from) if _changed_snapshot is None else _changed_snapshot
         full_checks = [
             check
             for check in checks
@@ -454,7 +457,7 @@ def select_check_plan(
         )
         if non_micro_dependencies:
             fast_plan = select_check_plan(
-                checks, "fast", changed_from or default_changed_from(), platform=selected_platform
+                checks, "fast", baseline, platform=selected_platform, _changed_snapshot=changed
             )
             return SelectionResult(
                 selected=fast_plan.selected,
@@ -705,43 +708,6 @@ def _timeout_text(
     return partial_text + completed_text
 
 
-def _process_group_options() -> dict[str, Any]:
-    """Start each checker in a group that can be terminated as one tree."""
-
-    if os.name == "nt":
-        return {
-            "creationflags": getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
-        }
-    return {"start_new_session": True}
-
-
-def _terminate_process_tree(process: subprocess.Popen[str]) -> None:
-    """Best-effort cross-platform termination for a timed-out checker tree."""
-
-    if process.poll() is not None:
-        return
-    if os.name == "nt":
-        subprocess.run(
-            ["taskkill", "/PID", str(process.pid), "/T", "/F"],
-            check=False,
-            capture_output=True,
-            text=True,
-            timeout=5,
-        )
-        if process.poll() is None:
-            process.kill()
-        return
-
-    try:
-        os.killpg(process.pid, signal.SIGTERM)
-        process.wait(timeout=0.5)
-    except (ProcessLookupError, subprocess.TimeoutExpired):
-        try:
-            os.killpg(process.pid, signal.SIGKILL)
-        except ProcessLookupError:
-            pass
-
-
 def run_check(check: dict[str, Any], baseline: str | None) -> RunnerResult:
     command = resolved_command(check, baseline)
     environment = os.environ.copy()
@@ -775,18 +741,24 @@ def run_check(check: dict[str, Any], baseline: str | None) -> RunnerResult:
         environment["ALATYR_CONFORMANCE_ARTIFACT_REQUIRED"] = "1"
     process = subprocess.Popen(
         command,
+        stdin=subprocess.DEVNULL,
         cwd=ROOT,
         env=environment,
         stdout=subprocess.PIPE,
         stderr=subprocess.PIPE,
         text=True,
-        **_process_group_options(),
+        **group_options(),
     )
     try:
         stdout, stderr = process.communicate(timeout=check["timeout_seconds"])
     except subprocess.TimeoutExpired as exc:
-        _terminate_process_tree(process)
-        stdout, stderr = process.communicate()
+        terminate_tree(process)
+        try:
+            stdout, stderr = process.communicate(timeout=1)
+        except subprocess.TimeoutExpired as drain:
+            # An independently detached child can retain a pipe. Never wait
+            # indefinitely or terminate an unrelated group to collect more logs.
+            stdout, stderr = drain.stdout, drain.stderr
         timeout_message = (
             f"timed out after {check['timeout_seconds']} seconds "
             f"(resource_class={check['resource_class']})\n"
@@ -800,6 +772,9 @@ def run_check(check: dict[str, Any], baseline: str | None) -> RunnerResult:
             ),
             timed_out=True,
         )
+    except KeyboardInterrupt:
+        terminate_tree(process)
+        raise
     return RunnerResult((process.returncode, stdout, stderr, command))
 
 

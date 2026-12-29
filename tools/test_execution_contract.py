@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import json
+from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
@@ -152,10 +154,28 @@ def review_execution_request(context, target: Path, brief: dict, action: dict, m
               "environment": execution["environment"],
               "input_sha256": bindings, "authorization_provenance": "caller-declared-not-authenticated"}
     markers = [item for item in execution["prerequisites"] if item.startswith("alatyr:validation-lane:")]
-    if markers or "lane_retry" in run:
+    if execution["kind"] == "automated-test" or markers or "lane_retry" in run:
         from validation_lane_policy import resolve_lane
         result["lane"] = resolve_lane(markers, read, policy, command, record, run, model, brief)
     return result, bindings
+
+
+@lru_cache(maxsize=6)
+def _check_schema_text(text: str) -> None:
+    """Remember only successful meta-validation of exact, immutable schema text."""
+    Draft202012Validator.check_schema(json.loads(text))
+
+
+def _read_schema(view: TargetRepositoryView, path: Path) -> dict[str, Any]:
+    # Each contract still owns a fresh file snapshot and private parsed object.
+    result = view.read_json_result(path)
+    if result.error:
+        raise ValueError(result.error)
+    text = view.read_text_result(path)
+    if text.value is None or text.digest != result.digest:
+        raise ValueError("testing schema changed while loading")
+    _check_schema_text(text.value)
+    return result.value
 
 
 class TestExecutionContract:
@@ -163,24 +183,16 @@ class TestExecutionContract:
 
     def __init__(self):
         self.view = TargetRepositoryView(SCHEMA.parent)
-        result = self.view.read_json_result(SCHEMA)
-        if result.error:
-            raise ValueError(result.error)
-        self.schema = result.value
         self._repair_schema = None
         self._legacy_schemas = {}
         try:
-            Draft202012Validator.check_schema(self.schema)
+            self.schema = _read_schema(self.view, SCHEMA)
         except SchemaError as exc:
             raise ValueError(f"invalid testing schema: {exc.message}") from exc
 
     def repair_schema(self) -> dict[str, Any]:
         if self._repair_schema is None:
-            read = self.view.read_json_result(SCHEMA.with_name("repair-review.schema.json"))
-            if read.error:
-                raise ValueError(read.error)
-            Draft202012Validator.check_schema(read.value)
-            self._repair_schema = read.value
+            self._repair_schema = _read_schema(self.view, SCHEMA.with_name("repair-review.schema.json"))
         return self._repair_schema
 
     def shape(self, value: Any, definition: str, *, placeholders: bool = False) -> list[str]:
@@ -190,11 +202,11 @@ class TestExecutionContract:
                        value.get("execution_contract", {}).get("schema_version") if isinstance(value.get("execution_contract"), dict) else None) if isinstance(value, dict) else None
             if definition in {"policy", "evidence"} and type(version) is int and version in (2, 3):
                 if version not in self._legacy_schemas:
-                    read = self.view.read_json_result(SCHEMA.with_name(f"test-execution-contract-v{version}.schema.json"))
-                    if read.error:
-                        return ["legacy execution schema is unavailable: " + read.error]
-                    Draft202012Validator.check_schema(read.value)
-                    self._legacy_schemas[version] = read.value
+                    path = SCHEMA.with_name(f"test-execution-contract-v{version}.schema.json")
+                    try:
+                        self._legacy_schemas[version] = _read_schema(self.view, path)
+                    except ValueError as exc:
+                        return ["legacy execution schema is unavailable: " + str(exc)]
                 owner = self._legacy_schemas[version]
         except (OSError, ValueError, SchemaError) as exc:
             return [f"repair schema is unavailable or invalid: {exc}"]

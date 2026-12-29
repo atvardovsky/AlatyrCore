@@ -20,6 +20,49 @@ from plan_target_upgrade import (  # noqa: E402
 
 
 class HistoricalContractTests(unittest.TestCase):
+    def test_publish_refuses_a_late_writer_and_removes_only_own_files(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            staged = [root / name for name in ("first", "second")]
+            final = [root / "out" / path.name for path in staged]
+            for path in staged:
+                path.write_bytes(b"new")
+            final[0].parent.mkdir()
+            self.assertFalse(any(path.exists() for path in final))
+            final[1].write_bytes(b"winner")
+            with self.assertRaises(FileExistsError):
+                replace_assessment_outputs(staged, final, overwrite=False)
+            self.assertFalse(final[0].exists())
+            self.assertEqual(final[1].read_bytes(), b"winner")
+            final[1].unlink()
+            replace_assessment_outputs(staged, final, overwrite=False)
+            self.assertEqual([path.read_bytes() for path in final], [b"new", b"new"])
+
+    def test_failed_install_and_failed_restore_keep_the_originals(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            stage, output = root / "stage", root / "output"
+            stage.mkdir()
+            output.mkdir()
+            staged, final = ([folder / name for name in ("a", "b")] for folder in (stage, output))
+            for path in staged:
+                path.write_bytes(b"new")
+            for path in final:
+                path.write_bytes(b"original " + path.name.encode())
+            link = os.link
+
+            def fail_install_and_restore(source, destination):
+                if source == staged[1] or source.parent != stage:
+                    raise OSError("cannot install or restore")
+                link(source, destination)
+
+            with patch("support_write_transaction.os.link", side_effect=fail_install_and_restore):
+                with self.assertRaisesRegex(OSError, "recover originals at") as raised:
+                    replace_assessment_outputs(staged, final, overwrite=True)
+            recovery, = output.glob(".alatyr-assessment-backup-*")
+            self.assertIn(str(recovery), str(raised.exception))
+            self.assertEqual(sorted(p.read_bytes() for p in recovery.iterdir()), [b"original a", b"original b"])
+
     def test_assessment_replacement_rolls_back_the_complete_set(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
@@ -40,23 +83,23 @@ class HistoricalContractTests(unittest.TestCase):
             for path in destinations:
                 path.write_text("old", encoding="utf-8")
 
-            real_replace = os.replace
+            real_link = os.link
             calls = 0
 
             def fail_second_install(source: Path, destination: Path) -> None:
                 nonlocal calls
                 calls += 1
-                if calls == 6:
+                if calls == 2:
                     raise OSError("simulated replacement failure")
-                real_replace(source, destination)
+                real_link(source, destination)
 
             with patch(
-                "plan_target_upgrade.os.replace", side_effect=fail_second_install
+                "support_write_transaction.os.link", side_effect=fail_second_install
             ):
                 with self.assertRaisesRegex(
                     OSError, "simulated replacement failure"
                 ):
-                    replace_assessment_outputs(staged, destinations)
+                    replace_assessment_outputs(staged, destinations, overwrite=True)
 
             self.assertEqual(
                 [path.read_text(encoding="utf-8") for path in destinations],

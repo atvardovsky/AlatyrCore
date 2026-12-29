@@ -27,6 +27,7 @@ class DiskGuardTests(unittest.TestCase):
         path.write_bytes(b"x" * size)
         stamp = time.time() - age_days * 86400
         os.utime(path, (stamp, stamp))
+        os.utime(path.parent, (stamp, stamp))
         return path
 
     def cli(self, *arguments: str) -> subprocess.CompletedProcess[str]:
@@ -41,6 +42,12 @@ class DiskGuardTests(unittest.TestCase):
         result = self.cli("audit", "--target", str(self.target), "--json", *arguments)
         self.assertEqual(result.returncode, 0, result.stderr)
         return json.loads(result.stdout)
+
+    def test_fresh_directory_with_old_contents_is_not_stale(self):
+        file = self.write(self.target / ".runtime-builds" / "fresh" / "artifact", 32, 30)
+        os.utime(file.parent, None)
+        report = self.audit("--target-root", ".runtime-builds")
+        self.assertEqual(report["candidates"], [])
 
     def test_audit_selects_old_builds_and_nested_caches(self) -> None:
         old_build = self.write(self.target / ".runtime-builds" / "old" / "artifact", 4096, 10)
@@ -180,6 +187,34 @@ class DiskGuardTests(unittest.TestCase):
         )
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertFalse(old.parent.exists())
+
+    def test_prune_rejects_redirected_root_inside_target_and_external_temp_root(self):
+        actual = self.target / "real"
+        marker = self.write(actual / "important", 32, 12)
+        link = self.target / "alias"
+        try:
+            link.symlink_to(actual, target_is_directory=True)
+        except OSError:
+            self.skipTest("directory links unavailable")
+        for options in (["--target-root", "alias"], ["--temp-root", str(link), "--temp-pattern", "*",
+                        "--include-temp"]):
+            result = self.cli("prune", "--target", str(self.target), *options, "--apply")
+            self.assertEqual(result.returncode, 2, result)
+            self.assertTrue(marker.exists())
+
+    def test_prune_refuses_project_as_temporary_candidate(self):
+        marker = self.write(self.target / "important", 32, 15)
+        result = self.cli("prune", "--target", str(self.target), "--temp-root", str(self.target.parent),
+                          "--temp-pattern", self.target.name, "--include-temp", "--apply")
+        self.assertEqual(result.returncode, 2, result)
+        self.assertTrue(marker.exists())
+
+    def test_prune_rejects_git_metadata_and_nested_worktrees(self):
+        for root, leaf in ((".git", ".git/config"), ("old", "old/worktree/.git/HEAD")):
+            marker = self.write(self.target / leaf, 32, 14)
+            result = self.cli("prune", "--target", str(self.target), "--target-root", root, "--apply")
+            self.assertEqual(result.returncode, 2, result)
+            self.assertTrue(marker.exists())
 
     def test_target_root_escape_is_rejected(self) -> None:
         result = self.cli(

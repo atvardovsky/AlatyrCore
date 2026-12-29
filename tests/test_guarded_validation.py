@@ -70,16 +70,62 @@ class GuardedValidationTests(RequestLifecycleFixture):
                                 capture_output=True, text=True)
         return result.returncode, json.loads(result.stdout)
 
-    def test_actual_cli_and_installed_delegate_launch_only_the_registered_child(self):
+    def test_no_direct_test_launch_without_discovery_on_both_routes(self):
         for delegate in (False, True):
             with self.subTest(delegate=delegate):
                 code, result = self.launch(delegate=delegate)
-                self.assertEqual(code, 0, result)
-                self.assertTrue(result["command_started"])
-                self.assertFalse(result["acceptance_granted"])
-                self.assertFalse(result["authorization_granted"])
-                self.assertEqual((self.target / "child-started.txt").read_text(), "selected check ran")
-                self.assertFalse((self.target / ".git/alatyr-validation-lanes").exists())
+                self.assertNotEqual(code, 0, result)
+                self.assertIn("objective marker", result["reason"])
+                self.assertFalse(result["command_started"])
+                self.assertFalse((self.target / "child-started.txt").exists())
+
+    def test_fresh_cleanup_verification_required(self):
+        self.opt_in_lane()
+        self.testing["commands"][-1]["argv"] = [sys.executable, "-c",
+            "import json;print(json.dumps(dict(schema_version=1,attempt_id='old',cleanup='passed')))"]
+        self.prepare()
+        result = self.guarded_child(subprocess.run)
+        self.assertIn("cleanup verifier", result["reason"], result)
+        self.assertTrue(result["checkpoint_required"])
+        self.assertEqual(result["case_counts"]["passed"], 2)
+
+    def test_no_implicit_cleanup(self):
+        self.opt_in_lane(cleanup="not-applicable")
+        result = self.guarded_child(subprocess.run)
+        self.assertEqual(result["status"], "cleanup-failed", result)
+
+    def test_runtime_checks_reject_negation_and_a_tracked_sibling_after_success(self):
+        state = self.target / hooks.RUNTIME / "probe.json"
+        state.parent.mkdir(parents=True, exist_ok=True)
+        hooks._require_private_runtime(self.target, state)
+        for path in (state, state.with_suffix(".lock"), state.with_suffix(".interrupted")):
+            with self.subTest(path=path.name):
+                ignore = self.target / ".ai/.gitignore"
+                original = ignore.read_bytes()
+                ignore.write_text(".runtime/lifecycle-hooks/*\\n!.runtime/lifecycle-hooks/" + path.name + "\\n")
+                with self.assertRaisesRegex(ValueError, "all lifecycle state"):
+                    hooks._require_private_runtime(self.target, state)
+                ignore.write_bytes(original)
+                hooks._require_private_runtime(self.target, state)
+                path.touch()
+                subprocess.run(["git", "add", "-f", "--", str(path)], cwd=self.target, check=True)
+                with self.assertRaisesRegex(ValueError, "all lifecycle state"):
+                    hooks._require_private_runtime(self.target, state)
+                subprocess.run(["git", "rm", "--cached", "-q", "--", str(path)], cwd=self.target, check=True)
+
+    def test_registration_is_not_runtime_enforcement(self):
+        from validation_lane_policy import readiness
+        self.opt_in_lane()
+        policy = json.dumps(self.testing).encode()
+        check = lambda: readiness(policy, json.dumps(self.lane_policy).encode())
+        self.assertEqual(readiness(policy, None)["state"], "blocked")
+        self.assertEqual(check()["state"], "registered-not-exercised")
+        self.assertFalse(check()["interception_verified"])
+        entry = self.lane_policy["objectives"]["proof"]["commands"]["unit"]
+        entry["cleanup_verifier"] = entry["probe"]
+        self.assertEqual(check()["state"], "blocked")
+        del entry["cleanup_verifier"]
+        self.assertEqual(check()["state"], "blocked")
 
     def opt_in_lane(self, observed=("case-a", "case-b"), cleanup="passed", artifact=False):
         command = self.testing["commands"][0]
@@ -108,6 +154,12 @@ class GuardedValidationTests(RequestLifecycleFixture):
                 "print(json.dumps({'schema_version':1,'cases':[]}))"]
             self.testing["commands"].append(verifier)
         else:
+            verifier = copy.deepcopy(preflight)
+            verifier["id"] = "verify-cleanup"
+            verifier["argv"] = [sys.executable, "-c",
+                "import os,json; print(json.dumps(dict(schema_version=1, "
+                "attempt_id=os.environ['ALATYR_VALIDATION_ATTEMPT'],cleanup='passed')))"]
+            self.testing["commands"].append(verifier)
             expected = ["case-a", "case-b"]
             output = {"schema_version": 1, "cases": {case: "passed" for case in expected}, "cleanup": cleanup}
             command["argv"] = [sys.executable, "-c",
@@ -115,6 +167,8 @@ class GuardedValidationTests(RequestLifecycleFixture):
                 f"Path(os.environ['ALATYR_VALIDATION_CASE_RESULT']).write_text({json.dumps(output)!r})"]
         entries = {"unit": {"probe": "discover", "expected_cases": expected, "material_inputs": {"inputs": "test.cfg"},
                             "artifact": {"receipt": "build-receipt.json", "verifier": "verify-artifact"} if artifact else None}}
+        if not artifact:
+            entries["unit"]["cleanup_verifier"] = "verify-cleanup"
         self.lane_policy = {"schema_version": 1, "objectives": {"proof": {"max_attempts": 2, "max_seconds": 100,
                                                                           "commands": entries}}}
         self.put(LANES, self.lane_policy)
@@ -155,6 +209,48 @@ class GuardedValidationTests(RequestLifecycleFixture):
         self.assertTrue(result["checkpoint_required"])
         self.assertIn(result["status"], {"unverified", "execution-unverified"})
         self.assertNotIn("case_counts", result)
+
+    def test_discovery_cannot_attest_artifact_contents_even_under_an_alias(self):
+        self.opt_in_lane(observed=(), artifact=True)
+        for alias in (False, True):
+            with self.subTest(alias=alias):
+                entry = self.lane_policy["objectives"]["proof"]["commands"]["unit"]
+                if alias:
+                    self.testing["commands"][2]["argv"] = self.testing["commands"][1]["argv"]
+                    entry["artifact"]["verifier"] = "verify-artifact"
+                else:
+                    entry["artifact"]["verifier"] = "discover"
+                self.put(LANES, self.lane_policy)
+                self.prepare()
+                code, report = self.launch()
+                self.assertNotEqual(code, 0, report)
+                self.assertIn("artifact verifier", report["reason"])
+                self.assertFalse((self.target / "build-receipt.json").exists())
+
+    def test_interrupted_build_blocks_other_work_and_needs_reviewed_recovery(self):
+        from validation_lane import run_lane
+        from lifecycle_checkpoints import review_request
+
+        self.opt_in_lane(observed=(), artifact=True)
+        lane = review_request(self.target, self.brief_path, self.current_action)["validation_command"]["lane"]
+
+        def launch(plan):
+            def timeout(argv, **kwargs):
+                raise subprocess.TimeoutExpired(argv, kwargs["timeout"])
+            return run_lane(self.target, plan, ["build"], {}, lambda: None, lambda: None, timeout)
+
+        first = launch(lane)
+        self.assertEqual(first["status"], "unverified", first)
+        other = launch({**lane, "objective": "other"})
+        self.assertIn("unresolved cleanup", other["reason"])
+        self.assertFalse(other["command_started"])
+        repair = {"previous_attempt": first["attempt_id"], "reason": "execution-repair",
+                  "cleanup_confirmed": True, "independent_review": False}
+        denied = launch({**lane, "retry": repair})
+        self.assertIn("independent cleanup review", denied["reason"])
+        self.assertFalse(denied["command_started"])
+        approved = launch({**lane, "retry": {**repair, "independent_review": True}})
+        self.assertTrue(approved["command_started"], approved)
 
     def test_build_artifact_reuse_bypasses_only_the_equivalent_build(self):
         self.opt_in_lane(observed=(), artifact=True)
@@ -231,11 +327,19 @@ class GuardedValidationTests(RequestLifecycleFixture):
         self.assertEqual(first["status"], "unverified", first)
         self.assertTrue(first["command_started"])
         self.assertTrue(0 < seen[0] <= 10)
+        other = launch({**lane, "objective": "other"})
+        self.assertIn("unresolved cleanup", other["reason"])
+        self.assertFalse(other["command_started"])
         plan = {**lane, "limits": (32, 86400),
                 "retry": {"previous_attempt": first["attempt_id"], "reason": "execution-repair",
                           "cleanup_confirmed": False}}
         self.assertIn("unresolved", launch(plan)["reason"])
         plan["retry"]["cleanup_confirmed"] = True
+        for change in ({"cleanup_argv": lane["cleanup_argv"] + ["substituted"]},
+                       {"cleanup_inputs": {"verifier.py": "changed"}}, {"cleanup_argv": None}):
+            blocked = launch({**plan, **change})
+            self.assertIn("unresolved cleanup", blocked["reason"])
+            self.assertFalse(blocked["command_started"])
         self.assertIn("budget exhausted", launch(plan)["reason"])
         hub = self.target / ".git/alatyr-validation-lanes"
         with file_lock(hub / "heavy.lock"):
@@ -298,6 +402,7 @@ class GuardedValidationTests(RequestLifecycleFixture):
         self.assertFalse(result["command_started"])
 
     def test_registered_launch_rechecks_the_current_team_record_after_binding(self):
+        self.opt_in_lane()
         self.put(".ai/assistant/team/tasks/context-index.json", {"entries": []})
         self.put(".ai/assistant/team/tasks/arbitrary-filename.json",
                  {"id": "fixture-task", "status": "blocked", "blockers": ["Owner stopped testing"]})
@@ -339,6 +444,7 @@ class GuardedValidationTests(RequestLifecycleFixture):
             self.assertNotIn("Traceback", str(result))
 
     def test_changed_inputs_after_child_keep_the_attempt_visible_without_acceptance(self):
+        self.opt_in_lane()
         def child(argv, **options):
             self.put("tests/a.py", b"changed by the child")
             return subprocess.CompletedProcess(argv, 0)
@@ -358,6 +464,7 @@ class GuardedValidationTests(RequestLifecycleFixture):
         report = self.guarded_child(child)
         self.assertEqual(report["case_counts"]["passed"], 2, report)
         self.assertEqual(report["cleanup"], "passed")
+        self.assertFalse(report.get("cleanup_verified", False))
         self.assertEqual(report["child_exit_code"], 0)
         self.assertTrue(report["checkpoint_required"])
         self.assertFalse(report["authorization_granted"])
@@ -383,6 +490,7 @@ class GuardedValidationTests(RequestLifecycleFixture):
             self.testing["commands"][0]["argv"], runner=runner)
 
     def test_new_request_during_child_requires_review_even_after_success(self):
+        self.opt_in_lane()
         def child(argv, **options):
             hooks.handle(self.target, "procedural", "request", {"session_id": "request-fixture"})
             return subprocess.CompletedProcess(argv, 0)
@@ -392,9 +500,11 @@ class GuardedValidationTests(RequestLifecycleFixture):
         self.assertFalse(report["acceptance_granted"])
 
     def test_team_hold_during_child_cannot_be_ignored(self):
+        self.opt_in_lane()
         def child(argv, **options):
+            completed = subprocess.run(argv, **options)
             self.put(".ai/assistant/team/tasks/item.json", {"id":"fixture-task","status":"blocked"})
-            return subprocess.CompletedProcess(argv, 0)
+            return completed
         report = self.guarded_child(child)
         self.assertTrue(report["checkpoint_required"], report)
         self.assertIn("task-not-runnable", report["reason"])
@@ -463,9 +573,11 @@ class GuardedValidationTests(RequestLifecycleFixture):
         return receipt, bound
 
     def test_harness_prerequisite_blocks_actual_child_without_a_current_passed_receipt(self):
+        self.opt_in_lane()
         receipt, bound = self.bind_harness_prerequisite()
         code, result = self.launch(delegate=True)
         self.assertEqual(code, 0, result)
+        self.assertTrue(result["cleanup_verified"])
         (self.target / "child-started.txt").unlink()
         receipt.update(result="failed", exit_code=1)
         self.brief["terminal_control"]["rules"][0]["receipt"] = bound("prerequisite/receipt.json", receipt)
@@ -477,14 +589,18 @@ class GuardedValidationTests(RequestLifecycleFixture):
 
     def test_lane_rechecks_prerequisite_after_discovery_before_starting_the_child(self):
         self.opt_in_lane()
-        probe = next(command for command in self.testing["commands"] if command["id"] == "discover")
-        probe["argv"][-1] = "import time; time.sleep(6); " + probe["argv"][-1]
-        self.bind_harness_prerequisite(max_age=5)
-
-        code, result = self.launch(delegate=True)
-
-        self.assertNotEqual(code, 0, result)
-        self.assertGreaterEqual(result["duration_seconds"], 6)
+        from unittest.mock import patch
+        import validation_lane
+        self.bind_harness_prerequisite()
+        real = validation_lane._probe
+        with patch("guarded_validation.time") as clock:
+            clock.time.return_value = datetime.now(timezone.utc).timestamp()
+            def discover(*args):
+                real(*args)
+                clock.time.return_value += 901
+            with patch.object(validation_lane, "_probe", discover):
+                result = self.guarded_child(subprocess.run)
+        self.assertIn("discovery", result["command_health"]["phase_ms"], result)
         self.assertEqual(result["status"], "launch-blocked")
         self.assertIn("terminal prerequisite expired before launch", result["reason"])
         self.assertFalse(result["command_started"])

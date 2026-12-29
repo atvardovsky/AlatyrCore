@@ -236,8 +236,9 @@ Permission/timing, freshness and retry-budget failures prevent child launch.
 Declared network, shared/external environments, installs and service startup are
 rejected; use their separately authorized project-owned routes instead.
 Child output goes to stderr; stdout is a gate/result JSON, not test acceptance.
-Target runners keep cleanup. [Opt-in validation lanes](../docs/validation-lanes.md)
-share attempt budgets and discover exact cases before setup.
+Target runners keep cleanup. [Validation lanes](../docs/validation-lanes.md)
+require discovery before automated tests and independent cleanup verification.
+See [command health](../docs/command-health.md) for automatic timing and local records.
 Completion prerequisites may select `phase: complete` with empty effects to
 require a target-owned original-outcome gate in addition to native closure.
 Harness prerequisites may select `phase: validation` plus an exact
@@ -1083,8 +1084,8 @@ The stable command set is:
 - `prepare-conformance`: explicit conformance workspace output only; no
   assistant execution
 - `check-conformance`: read-only prepared or captured matrix validation
-- `prepare-benchmark`: explicit paired benchmark workspace output only; no
-  assistant execution
+- `prepare-benchmark`: stages paired workspaces without running assistants.
+  `--overwrite` retains prior prepared output in a sibling backup (path on stderr).
 - `check-benchmark`: read-only isolation, report, and review validation
 - `summarize-benchmark`: read-only reviewed measurement comparison
 - `clean-artifacts`: dry-run report by default; removes old ignored `tmp/`
@@ -1112,16 +1113,15 @@ The stable command set is:
 - `point-keeper`: read-only role-scoped point view and deploy-set preflight over
   team task records and change packages; blocks pending, in-review, blocked,
   missing-evidence, and frozen-drift points without granting state authority
-- `bounded-run`: runs an explicit command, stores stdout/stderr in the ignored
-  runtime store up to its blob limit, and returns only a bounded head/tail,
-  digest, exit code and summary; requires `--write` and preserves the command
-  exit code
-- `disk-guard`: reports disk pressure and stale ignored build/test artifacts;
-  `prune` is dry-run by default, requires `--apply`, preserves sibling evidence,
-  and refuses paths outside the target or explicit temporary roots
-- `ram-guard`: reports cross-platform host-memory and shared-memory pressure,
-  lists stale RAM-backed test artifacts, and prunes only pattern-selected,
-  inactive, age-qualified entries with explicit `--apply`
+- `bounded-run`: `--write` runs the explicit command and stores a capped
+  output prefix locally. Returns a byte-limited UTF-8 preview with actual
+  tail, summary, digest and original exit code.
+- `disk-guard`: reports disk pressure and stale artifacts. Review dry-run
+  `prune` before `--apply`. Reject linked roots, Git metadata, project ancestors,
+  changed selections and paths outside declared roots.
+- `ram-guard`: reports memory pressure. Prune only explicit, inactive, old
+  matches with explicit `--apply`. No linked roots or Git metadata.
+  `audit --top 0` without patterns skips artifact and process scans.
 
 Source validation also includes `tool-complexity`, a no-growth guardrail for
 known oversized Python functions. It does not claim the validator is already
@@ -1310,7 +1310,11 @@ critical-path check before distributing surplus capacity. Resource and timing me
 can change execution order and bounded parallelism only; it cannot change
 selection, dependencies, or pass/fail semantics. Invalid or excessive values
 are rejected by the manifest contract. The configured timeout is per process
-and does not replace CI-level job timeouts.
+and does not replace CI-level job timeouts. Checks run without interactive
+stdin. At timeout the runner stops its own process group and limits the final
+pipe drain to one second. On Windows, tree cancellation uses a bounded taskkill
+attempt with direct-child fallback. A detached child may escape group control;
+a timeout is never proof of cleanup.
 
 The manifest checker also reconciles the dynamically computed captured-evidence
 contract with the `evidence-status` routes. Changing an executor contract,
@@ -1346,7 +1350,7 @@ and scaffold scenarios use private temporary repositories, and unit-test shards
 must cover every selected test file exactly once before execution begins.
 Unit logs flush each planned shard and its completed outcome, while returned
 results remain declaration-ordered. Missing, duplicate or malformed results
-cannot establish success. The unit suite has a finite 600-second outer watchdog;
+cannot establish success. The unit suite has a finite 1,200-second outer watchdog;
 other checks retain their manifest limits. Child processes keep the inherited
 group so a suite timeout still terminates the whole checker tree.
 Valid selected-path timing hints compare bounded two-to-four-shards-per-worker

@@ -1,4 +1,4 @@
-"""Opt-in exact registered launches; not a general runner or authority source."""
+"""Exact registered launches; tests require discovery and verified cleanup."""
 
 from __future__ import annotations
 
@@ -45,7 +45,9 @@ def run_validation(target: Path, provider: str, payload: dict, argv: list[str], 
     selected = result.get("validation_command")
     if not isinstance(selected, dict) or argv != selected["argv"]:
         raise ValueError("actual argv must exactly equal the target-owned registered argv; no implicit filters or shell parsing")
-    runner = subprocess.run if runner is None else runner
+    if runner is None:
+        from owned_process import run_owned
+        runner = run_owned
     completed = None
     attempted = False
     lane_result = None
@@ -58,6 +60,8 @@ def run_validation(target: Path, provider: str, payload: dict, argv: list[str], 
                 snapshot.verify()
                 _confirm_control(target, payload, action["task_id"], result)
 
+            if selected["kind"] == "automated-test" and not selected.get("lane", {}).get("cases"):
+                raise ValueError("automated tests require exact approved discovery; no direct launch")
             if "lane" in selected:
                 from validation_lane import run_lane
                 compact = {**result, "validation_command": {k: v for k, v in selected.items() if k != "lane"}}
@@ -67,13 +71,14 @@ def run_validation(target: Path, provider: str, payload: dict, argv: list[str], 
                 # Target-owned commands retain their own fixture, resource and teardown guards.
                 attempted = True
                 completed = runner(argv, cwd=target, shell=False,
-                    stdin=subprocess.DEVNULL, stdout=sys.stderr, stderr=sys.stderr, check=False)
+                    stdin=subprocess.DEVNULL, stdout=sys.stderr, stderr=sys.stderr, check=False,
+                    timeout=action["validation"]["estimated_seconds"])
         # Snapshot exit verifies inputs. Mutable holds and session intent are not file inputs.
         if lane_result is None or not lane_result["checkpoint_required"]:
             _confirm_control(target, payload, action["task_id"], result, phase="at handoff")
         if lane_result is not None:
             return lane_result
-    except (OSError, ValueError, RuntimeError) as exc:
+    except (OSError, ValueError, RuntimeError, subprocess.SubprocessError, KeyboardInterrupt) as exc:
         if lane_result is not None:
             started = lane_result["command_started"]
             report = {**lane_result, "status": "execution-unverified" if started else "launch-blocked",

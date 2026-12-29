@@ -12,6 +12,7 @@ import tempfile
 from pathlib import Path
 from typing import Any
 
+from support_write_transaction import staged_batch
 from support_generation import (
     INDEX_PATH,
     SupportGenerationError,
@@ -178,52 +179,16 @@ def _apply(target: Path, plan: dict[str, Any], args: argparse.Namespace) -> int:
             if _head(target) != base or repository_state_digest(target) != before_generation:
                 print("FAIL: repository state changed while generation was running", file=sys.stderr)
                 return 1
-        backup_root = stage_root / ".backups"
-        backup_root.mkdir()
-        backups: list[tuple[Path, Path | None]] = []
-        index_path = target / INDEX_PATH
         try:
-            for position, (staged, destination) in enumerate(generated):
-                destination = safe_destination(target, destination.relative_to(target).as_posix())
-                backup = backup_root / f"output-{position}"
-                if destination.is_file():
-                    os.replace(destination, backup)
-                else:
-                    backup = None
-                backups.append((destination, backup))
-                destination.parent.mkdir(parents=True, exist_ok=True)
-                os.replace(staged, destination)
-            index = build_generation_index(
-                target,
-                registry,
-                recorded_index=recorded,
-            )
-            index_backup = backup_root / "index"
-            if index_path.is_file():
-                os.replace(index_path, index_backup)
-            else:
-                index_backup = None
-            backups.append((index_path, index_backup))
-            index_path.parent.mkdir(parents=True, exist_ok=True)
-            temporary_index = stage_root / "support-generation-index.json"
-            temporary_index.write_bytes(render_json(index).encode("utf-8"))
-            os.replace(temporary_index, index_path)
-        except (OSError, SupportGenerationError) as exc:
-            rollback_errors: list[str] = []
-            for destination, backup in reversed(backups):
-                try:
-                    destination.unlink(missing_ok=True)
-                    if backup is not None:
-                        destination.parent.mkdir(parents=True, exist_ok=True)
-                        os.replace(backup, destination)
-                except OSError as rollback_exc:
-                    rollback_errors.append(str(rollback_exc))
-            detail = (
-                f"; rollback also failed: {'; '.join(rollback_errors)}"
-                if rollback_errors
-                else ""
-            )
-            print(f"FAIL: generation apply rolled back: {exc}{detail}", file=sys.stderr)
+            with staged_batch(target, ".alatyr-generation-backup-") as install:
+                for staged, destination in generated:
+                    install(staged, safe_destination(target, destination.relative_to(target).as_posix()))
+                index = build_generation_index(target, registry, recorded_index=recorded)
+                temporary_index = stage_root / "support-generation-index.json"
+                temporary_index.write_bytes(render_json(index).encode("utf-8"))
+                install(temporary_index, safe_destination(target, INDEX_PATH))
+        except (OSError, ValueError) as exc:
+            print(f"FAIL: generation apply failed: {exc}", file=sys.stderr)
             return 1
     unresolved = [
         item["id"]

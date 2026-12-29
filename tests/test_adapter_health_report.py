@@ -18,12 +18,30 @@ from target_adapter_validation.context import TargetRepositoryView
 
 
 class AdapterHealthReportTests(unittest.TestCase):
+    def test_catalog_is_bounded_and_does_not_follow_external_links(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            target = Path(tmp)
+            path = target / ".ai/framework/capabilities.json"
+            path.parent.mkdir(parents=True)
+            def review():
+                return build_capability_advisory(target=target, framework_source=ROOT, required_capabilities=[])
+            path.write_bytes(b" " * (1024 * 1024 + 1))
+            self.assertIn("installed_catalog_error", review())
+            path.unlink()
+            try:
+                path.symlink_to(ROOT / "framework/capabilities.json")
+            except OSError as exc:
+                self.skipTest(str(exc))
+            self.assertIn("installed_catalog_error", review())
+
     def test_health_reports_absent_and_disabled_guards_without_interception_claims(self):
         from report_adapter_health import health_payload
         with tempfile.TemporaryDirectory() as directory:
             target = Path(directory)
             payload = health_payload(target=target)
             self.assertEqual(payload["guard_activation"]["state"], "absent")
+            self.assertEqual(payload["validation_safety"]["state"], "no-policy")
+            self.assertFalse(payload["validation_safety"]["interception_verified"])
             self.assertEqual(payload["adapter_applicability"]["state"], "not-detected")
             self.assertFalse(payload["adapter_applicability"]["automatic_activation"])
             policy = json.loads((ROOT / "templates/target/.ai/assistant/policies/lifecycle-hooks.json").read_text())

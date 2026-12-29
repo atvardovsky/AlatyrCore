@@ -72,24 +72,26 @@ request/history and review entry point; null controls add no reads or bootstrap.
 
 ### Registered Launch Gate
 
-The optional `lifecycle-checkpoint run-validation` route checks the bound current
-request and delivery budget before launching one exact target-owned command.
-Select `validation.execution_evidence`: an authored/discovered execution record
-with no execution claim, current authorization source, policy/input hashes and
-target timing, prerequisites and resource coordination. The command must declare
-explicit `argv`; supplied arguments must match exactly. No shell parsing,
-implicit filters, child-command inference or automatic retries are provided.
-Full-suite commands consume the broad-run budget. Retain selected inputs in the
-context baseline; relevant changes block launch or invalidate its result.
-Only none/disposable environments and temporary/disposable-database effects use
-this route. Network, shared services, installs and service startup retain separate
-project-owned authorization and guarded execution.
+The optional `lifecycle-checkpoint run-validation` checks the current bound
+request and delivery budget for one exact target command. Automated tests need
+native discovery matching approved case IDs before setup and independent,
+attempt-bound cleanup proof afterwards. Missing proof blocks launch or
+confirmation; unresolved cleanup blocks replacement across objectives.
+Use equivalent target controls outside the launcher.
 
-This explicit launcher is not automatic interception. Hosts/wrappers must select
-it; bypassed shell calls are not guarded. Caller declarations do not authenticate
-human approval. Target commands retain fixture isolation, timeouts and descendant
-cleanup. A child exit is not test-case accounting, task acceptance or a new
-history receipt. Record the attempt using existing evidence/history controls.
+Bind `validation.execution_evidence` to an authored/discovered record without
+execution claims: current authorization, policy/input hashes, target timing,
+prerequisites and resource coordination. Require exact explicit `argv`: no
+shell parsing, implicit filters, inferred children or automatic retries.
+Full suites charge the broad-run budget. Retain selected context inputs;
+relevant drift blocks launch or invalidates results. Only none/disposable
+environments and temporary/disposable-database effects qualify. Network,
+shared services, installs and startup need separate guarded authorization.
+
+No automatic interception: hosts must select the launcher. Declarations do
+not authenticate approval. Targets own isolation, timeouts and descendant
+cleanup. Exit proves neither cases nor acceptance and creates no history
+receipt. Record attempts through existing evidence/history controls.
 
 ## Current And Historical Evidence
 

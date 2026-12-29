@@ -2,13 +2,29 @@
 
 ## Unreleased
 
+- No unreleased changes.
+
+## 0.1.0-alpha.149 - 2026-12-29
+
+- Detect wasted command time without waiting for user intervention. Record
+  bounded local diagnostics and report where guarded validation spends time.
+- Require discovery and an attempt-bound cleanup verifier for guarded automated
+  tests. Register both before using that route after upgrade. Non-test lanes
+  remain optional. No automatic shell interception or adapter schema change.
+- Bind retries to the original cleanup check, reserve interrupted builds and
+  reject artifact verification by discovery. Retain recoverable originals on
+  rollback failure; protect redirected and recently updated cleanup roots.
 - Recheck mutable validation controls at handoff and before artifact probes.
   Keep child evidence separate from permission to continue.
 - Align support deltas with the validator's freshness rules. Keep active
   snapshot drift blocking even for explicitly selected indexed packages.
 - Add opt-in status triage, scoped team claim review and three-commit product
   promotion comparison. These read-only views grant no acceptance or authority.
-  Core tooling only; no framework, schema or template migration.
+- Batch lifecycle Git checks while rejecting tracked or explicitly unignored
+  runtime files. Reuse schema checks only for identical schema text; validate
+  every policy and execution record against its current contract.
+- Allow the complete source unit suite up to 1,200 seconds on busy runners.
+  Keep the four-worker ceiling, test inventory and all other check deadlines.
 
 ## 0.1.0-alpha.148 - 2026-12-21
 

@@ -1,4 +1,4 @@
-"""Bounded local coordination for opt-in expensive registered validation."""
+"""Bounded local coordination for registered tests and expensive checks."""
 
 from __future__ import annotations
 
@@ -87,23 +87,38 @@ def _retry_reason(attempts, material, retry):
     return None
 
 
-def _probe(argv, target, environment, deadline, expected):
+def _metadata(argv, target, environment, deadline):
     remaining = deadline - time.monotonic()
     if remaining <= 0:
         raise TimeoutError("validation lane exhausted its time before discovery")
     # The target-owned probe must be small and read-only. Do not buffer its logs in memory.
     with tempfile.TemporaryFile() as output_file:
-        result = subprocess.run(argv, cwd=target, env=environment, stdin=subprocess.DEVNULL,
+        from owned_process import run_owned
+        result = run_owned(argv, cwd=target, env=environment, stdin=subprocess.DEVNULL,
                                 stdout=output_file, stderr=sys.stderr, check=False, timeout=min(30, remaining))
         output_file.seek(0)
         raw = output_file.read(MAX_BYTES + 1)
     if result.returncode or len(raw) > MAX_BYTES:
         raise ValueError("read-only discovery or artifact verification failed")
-    output = fields(json_object(raw, "validation probe output"), {"schema_version", "cases"}, "validation probe output")
+    return json_object(raw, "validation probe output")
+
+
+def _probe(argv, target, environment, deadline, expected):
+    output = fields(_metadata(argv, target, environment, deadline), {"schema_version", "cases"}, "validation probe output")
     if type(output["schema_version"]) is not int or output["schema_version"] != 1:
         raise ValueError("validation probe requires schema 1")
     if set(case_ids(output["cases"], "discovered cases")) != set(expected):
         raise ValueError("discovery does not match the exact approved case selection")
+
+
+def _cleanup(lane, target, environment, deadline, identity):
+    env = {**environment, "ALATYR_VALIDATION_ATTEMPT": identity}
+    env.pop("ALATYR_VALIDATION_CASE_RESULT", None)
+    report = fields(_metadata(lane["cleanup_argv"], target, env, deadline),
+                    {"schema_version", "attempt_id", "cleanup"}, "cleanup verification")
+    if (type(report["schema_version"]) is not int or report["schema_version"] != 1
+            or report["attempt_id"] != identity or report["cleanup"] != "passed"):
+        raise ValueError("cleanup verifier must confirm the owned resources stopped for this attempt")
 
 
 def _cases(hub, path, expected):
@@ -135,15 +150,23 @@ def _execute(hub, path, raw, history, target, lane, argv, result, recheck, verif
     attempts = history["attempts"]
     environment = dict(os.environ)
     environment.pop("ALATYR_VALIDATION_CASE_RESULT", None)
+    environment.pop("ALATYR_VALIDATION_ATTEMPT", None)
     artifact = lane["artifact"]
     material = _digest([lane["material_inputs"], sorted(lane["cases"])])
     binding = _digest([str(target), argv, lane["probe_argv"], material, lane["inputs"],
-                       lane["policy_sha256"], artifact, _digest(environment)])
+                       lane["policy_sha256"], artifact, lane.get("cleanup_argv"), _digest(environment)])
     current = _receipt(target, artifact) if artifact else None
     estimated = lane["estimate"]
     deadline = time.monotonic() + estimated
     last = attempts[-1] if attempts else None
-    if (current and last and last["status"] == "finished" and last["binding"] == binding
+    pending_path = safe_output(hub, hub / "cleanup.pending.json")
+    pending = read_output(hub, pending_path, max_bytes=1024)
+    # A retry may repair the runner, but cannot substitute its own cleanup proof.
+    owner = _digest([str(target), identity, lane.get("cleanup_argv"), lane.get("cleanup_inputs"),
+                     bool(lane["cases"])])
+    if pending is not None and (not last or pending != _encode({"owner": owner, "attempt": last["id"]})):
+        raise ValueError("unresolved cleanup: reconcile the owning attempt with its original verifier and inputs")
+    if (current and last and pending is None and last["status"] == "finished" and last["binding"] == binding
             and last["artifact_sha256"] == current):
         recheck()
         _probe(artifact["argv"], target, environment, deadline, [])
@@ -158,9 +181,18 @@ def _execute(hub, path, raw, history, target, lane, argv, result, recheck, verif
     if current:
         raise ValueError("existing artifact receipt is not qualified; reconcile or move it before rebuilding")
     maximum, time_limit = history["limits"]
+    recheck()
+    if pending is not None:
+        if last["status"] not in {"running", "unverified", "cleanup-failed"}:
+            raise ValueError("inconsistent cleanup reservation; reconcile the owning attempt first")
+        if lane.get("cleanup_argv"):
+            _cleanup(lane, target, environment, deadline, last["id"])
+        elif not lane["retry"].get("independent_review"):
+            raise ValueError("interrupted non-test lane needs independent cleanup review before retry")
+        recheck()
+        replace_output(hub, pending_path, pending, None)
     if len(attempts) >= maximum or sum(row["seconds"] for row in attempts) + estimated > time_limit:
         raise ValueError("validation objective cumulative attempt or time budget exhausted; reassess with the owner")
-    recheck()
     attempt = {"id": uuid.uuid4().hex, "material": material, "binding": binding, "status": "running", "seconds": estimated,
                "artifact_sha256": None, "case_sha256": None}
     attempts.append(attempt)
@@ -168,8 +200,21 @@ def _execute(hub, path, raw, history, target, lane, argv, result, recheck, verif
     replace_output(hub, path, raw, reserved)
     outcome, started, code, details = "discovery-failed", False, None, {}
     start = time.monotonic()
+    phase, since, timings = "discovery", start, {}
+    timer = None
+
+    def transition(next_phase):
+        nonlocal phase, since
+        now = time.monotonic()
+        timings[phase] = round((now - since) * 1000)
+        phase, since = next_phase, now
+
     try:
+        if estimated > 30:
+            from command_health import review_timer
+            timer = review_timer(lambda: phase)
         _probe(lane["probe_argv"], target, environment, deadline, lane["cases"])
+        transition("preflight")
         outcome = "launch-blocked"
         recheck()
         remaining = deadline - time.monotonic()
@@ -178,11 +223,16 @@ def _execute(hub, path, raw, history, target, lane, argv, result, recheck, verif
         case_path = safe_output(hub, hub / (attempt["id"] + ".cases.json"))
         if lane["cases"]:
             environment["ALATYR_VALIDATION_CASE_RESULT"] = str(case_path)
+        environment["ALATYR_VALIDATION_ATTEMPT"] = attempt["id"]
+        pending = _encode({"owner": owner, "attempt": attempt["id"]})
+        replace_output(hub, pending_path, None, pending)
         started = True
         outcome = "unverified"
+        transition("child")
         completed = runner(argv, cwd=target, env=environment, shell=False, stdin=subprocess.DEVNULL,
                            stdout=sys.stderr, stderr=sys.stderr, check=False, timeout=remaining)
         code = completed.returncode
+        transition("evidence")
         # A successful build may launch a separate verifier. Recheck mutable
         # controls as well as file inputs before that second child.
         if artifact and not code:
@@ -197,10 +247,27 @@ def _execute(hub, path, raw, history, target, lane, argv, result, recheck, verif
             counts = {state: sum(value == state for value in cases.values()) for state in sorted(STATES)}
             details.update(case_counts=counts, cleanup=output["cleanup"], case_sha256=digest,
                            unresolved_cases=[key for key in lane["cases"] if cases[key] != "passed"][:8])
-            if output["cleanup"] == "failed":
-                outcome = "cleanup-failed"
-            elif counts["failed"] or counts["not-run"]:
+            outcome = "cleanup-failed"
+            if output["cleanup"] != "passed":
+                details["reason"] = "cleanup must pass; verify owned resources before retry"
+            else:
+                recheck()
+                transition("cleanup")
+                _cleanup(lane, target, environment, deadline, attempt["id"])
+                verify()
+                replace_output(hub, pending_path, pending, None)
+                details["cleanup_verified"] = True
+                outcome = "execution-failed" if code else "finished"
+            if outcome == "finished" and (counts["failed"] or counts["not-run"]):
                 outcome = "execution-failed"
+        else:
+            if lane.get("cleanup_argv"):
+                recheck()
+                transition("cleanup")
+                _cleanup(lane, target, environment, deadline, attempt["id"])
+                verify()
+                details["cleanup_verified"] = True
+            replace_output(hub, pending_path, pending, None)
         if artifact and outcome == "finished":
             outcome = "unverified"
             digest = _receipt(target, artifact)
@@ -219,13 +286,19 @@ def _execute(hub, path, raw, history, target, lane, argv, result, recheck, verif
         details["reason"] = ("owned validation timed out or was interrupted; verify cleanup before retry"
                              if isinstance(exc, (subprocess.TimeoutExpired, KeyboardInterrupt)) else str(exc)[:400])
     finally:
+        transition("done")
+        if timer is not None:
+            timer.cancel()
+        elapsed = time.monotonic() - start
         attempt["status"] = outcome
-        attempt["seconds"] = min(86400, max(1, math.ceil(time.monotonic() - start)))
+        attempt["seconds"] = min(86400, max(1, math.ceil(elapsed)))
         try:
             replace_output(hub, path, reserved, _encode(history))
         except (OSError, ValueError, RuntimeError) as exc:
             outcome = "unverified"
             details["reason"] = "attempt journal could not be finalized; reconcile the retained reservation: " + str(exc)[:250]
+    from command_health import validation_observation
+    details["command_health"] = validation_observation(hub, outcome, elapsed, estimated, timings)
     return _result(result, identity, "command-finished" if outcome == "finished" else outcome,
                    blocked=outcome != "finished", started=started, attempt_id=attempt["id"],
                    child_exit_code=code, duration_seconds=attempt["seconds"], **details)
