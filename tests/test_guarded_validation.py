@@ -180,6 +180,9 @@ class GuardedValidationTests(RequestLifecycleFixture):
         code, result = self.launch(delegate=True)
         self.assertNotEqual(code, 0, result)
         self.assertEqual(result["status"], "discovery-failed")
+        self.assertEqual(result["failure_phase"], "discovery")
+        self.assertFalse(result["lane_observation"]["discovery_matched"])
+        self.assertFalse(result["lane_observation"]["case_receipt_verified"])
         self.assertIn("exact approved case selection", result["reason"])
         self.assertFalse((self.target / "child-started.txt").exists())
         code, repeat = self.launch()
@@ -192,6 +195,9 @@ class GuardedValidationTests(RequestLifecycleFixture):
         self.assertNotEqual(code, 0, result)
         self.assertTrue(result["command_started"])
         self.assertEqual(result["status"], "cleanup-failed")
+        self.assertEqual(result["failure_phase"], "cleanup")
+        self.assertTrue(result["lane_observation"]["case_receipt_verified"])
+        self.assertFalse(result["lane_observation"]["cleanup_verified"])
         self.assertEqual(result["case_counts"], {"passed": 2, "failed": 0, "not-run": 0})
         self.assertFalse(result["acceptance_granted"])
         artifact = self.target / ".git/alatyr-validation-lanes" / (result["attempt_id"] + ".cases.json")
@@ -309,6 +315,33 @@ class GuardedValidationTests(RequestLifecycleFixture):
         self.assertEqual(blocked["previous_attempt"], result["attempt_id"])
         self.assertFalse(blocked["command_started"])
 
+    def test_reservation_consumes_launch_budget_without_starting_or_stranding_child(self):
+        import validation_lane as lanes
+        from unittest.mock import patch
+        from lifecycle_checkpoints import review_request
+        self.opt_in_lane()
+        lane = review_request(self.target, self.brief_path, self.current_action)["validation_command"]["lane"]
+        replace = lanes.replace_output
+        clock = [0]
+        def reserve(hub, path, old, new):
+            replace(hub, path, old, new)
+            if path.name == "cleanup.pending.json" and new is not None:
+                clock[0] += cost
+        def child(argv, **kwargs):
+            self.assertEqual(kwargs["timeout"], 1)
+            raise subprocess.TimeoutExpired(argv, kwargs["timeout"])
+        for cost in (10, 11, 9):
+            plan = {**lane, "objective": "budget-" + str(cost), "estimate": 10}
+            with self.subTest(cost=cost), patch.object(lanes, "replace_output", reserve), \
+                    patch.object(lanes, "_probe"), patch.object(lanes, "time") as timer:
+                timer.monotonic.side_effect = lambda: clock[0]
+                result = lanes.run_lane(self.target, plan, ["child"], {}, lambda: None, lambda: None, child)
+                self.assertEqual(result["command_started"], cost < 10, result)
+                self.assertEqual(result["failure_phase"], "child" if cost < 10 else "preflight")
+                self.assertEqual(result["lane_observation"]["child_budget_ms"], 1000 if cost < 10 else None)
+                self.assertEqual(result["duration_seconds"], cost)
+                self.assertEqual((self.target / ".git/alatyr-validation-lanes/cleanup.pending.json").exists(), cost < 10)
+
     def test_lane_budget_boundary_and_unresolved_child(self):
         from validation_lane import run_lane
         from local_file_lock import file_lock
@@ -324,6 +357,14 @@ class GuardedValidationTests(RequestLifecycleFixture):
         def launch(plan):
             return run_lane(self.target, plan, ["exact-child"], {}, lambda: None, lambda: None, timeout)
         first = launch(lane)
+        self.assertTrue(first["lane_observation"]["discovery_matched"])
+        self.assertFalse(first["lane_observation"]["case_receipt_verified"])
+        self.assertEqual(first["objective_budget"]["attempts_left"], 0)
+        retry = launch(lane)
+        self.assertEqual(retry["previous_status"], "unverified")
+        self.assertTrue(retry["cleanup_pending"])
+        self.assertEqual(retry["objective_budget"], first["objective_budget"])
+        self.assertEqual(len(seen), 1)
         self.assertEqual(first["status"], "unverified", first)
         self.assertTrue(first["command_started"])
         self.assertTrue(0 < seen[0] <= 10)

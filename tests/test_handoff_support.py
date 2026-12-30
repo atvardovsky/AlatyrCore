@@ -90,6 +90,22 @@ class HandoffTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "protected"):
             inspect(include=())
 
+    def test_triage_binds_only_selected_checkout_and_never_claims_interception(self):
+        from lifecycle_policy import POLICY
+        policy = json.loads((ROOT / "templates/target" / POLICY).read_bytes())
+        self.write(POLICY, {**policy, "enabled": False})
+        observed = triage(self.target, ROOT)["observations"]
+        self.assertEqual(observed["checkout"], str(self.target))
+        self.assertEqual(observed["producer"], (ROOT / "VERSION").read_text().strip())
+        self.assertIsNone(observed["installed"])
+        self.assertEqual(observed["guard"], "disabled")
+        self.assertFalse(observed["command_interception_verified"])
+        self.write(POLICY, {"enabled": True})
+        report = triage(self.target, ROOT)
+        self.assertEqual(report["state"], "partial")
+        self.assertEqual(report["observations"]["guard"], "invalid")
+        self.assertFalse(report["observations"]["command_interception_verified"])
+
     def test_triage_is_bounded_and_never_uses_the_full_health_route(self):
         self.write(".ai/assistant/active-tasks.json",
                    {"schema_version": 1, "index_kind": "target-active-task-index", "tasks": []})

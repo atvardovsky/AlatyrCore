@@ -18,6 +18,75 @@ from target_adapter_validation.context import TargetRepositoryView
 
 
 class AdapterHealthReportTests(unittest.TestCase):
+    def test_comparison_route_is_opt_in_bound_and_keeps_the_exit_code(self):
+        import contextlib
+        import io
+        from unittest.mock import patch
+        import report_adapter_health as health
+
+        context = {"configuration_sha256": "d" * 64, "producer_sha256": "a" * 64}
+        def current(**_):
+            return findings_payload([Finding("warning", "WATCH", "Review input", "doc.md")],
+                                    target=ROOT, strict_warnings=True)
+        def invoke(*options, identities=()):
+            argv = ["doctor", "--target", str(ROOT), "--strict-warnings", "--json", *options]
+            with patch.object(sys, "argv", argv), patch.object(health, "health_payload", current), \
+                    patch("plan_target_upgrade.comparison_context", side_effect=identities), \
+                    contextlib.redirect_stdout(io.StringIO()) as output:
+                self.assertEqual(health.main(), 1)
+                return json.loads(output.getvalue())
+
+        self.assertNotIn("comparison_context", invoke())
+        initial = invoke("--comparison-snapshot", identities=[context, context])
+        self.assertEqual(initial["comparison_context"], context)
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "baseline.json"
+            path.write_text(json.dumps(initial))
+            for after, expected in ((context, "comparable"), ({}, "unknown"),
+                                    ({**context, "configuration_sha256": "9" * 64}, "unknown")):
+                result = invoke("--baseline-validation-report", str(path), identities=[context, after])
+                self.assertEqual(result["warning_changes"]["state"], expected)
+                self.assertEqual(result["findings"], initial["findings"])
+                self.assertEqual(result["counts"], initial["counts"])
+                self.assertEqual(result["exit_code"], initial["exit_code"])
+                self.assertEqual(result["placeholder_validation"], initial["placeholder_validation"])
+
+    def test_warning_changes_count_occurrences_and_never_relax_current_health(self):
+        import copy
+        from adapter_health_views import warning_changes
+        from report_adapter_health import _baseline
+
+        def report(digests):
+            payload = findings_payload(
+                [Finding("warning", "EXAMPLE", "Check input", "doc.md",
+                         details={"evidence_binding": {"path": "owner.md", "sha256": key * 64}})
+                 for key in digests], target=ROOT, strict_warnings=True)
+            payload["comparison_context"] = {"configuration_sha256": "b" * 64, "producer_sha256": "c" * 64}
+            return payload
+
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "before.json"
+            path.write_text(json.dumps(report("aab")))
+            baseline = _baseline(path)
+            path.write_bytes(b'{"findings": [], "findings": []}')
+            with self.assertRaises(ValueError):
+                _baseline(path)
+        current = report("acaa")
+        original = copy.deepcopy(current)
+        delta = warning_changes(current, baseline)
+        self.assertEqual(current, original)
+        self.assertEqual(delta["state"], "comparable", delta)
+        self.assertEqual((delta["introduced"], delta["carried"], delta["not_observed"]), (2, 2, 1))
+        current["warning_changes"] = delta
+        self.assertIn("2 new, 2 carried, 1 no longer observed", render_text(current, mode="status"))
+        self.assertEqual(current["exit_code"], 1)
+        for key, value in (("target", "other"), ("comparison_context", {}), ("strict_warnings", False),
+                           ("counts", {}), ("findings", [None])):
+            with self.subTest(key=key):
+                self.assertEqual(warning_changes(current, {**baseline, key: value})["state"], "unknown")
+        baseline["findings"][0]["details"]["evidence_binding"]["sha256"] = []
+        self.assertEqual(warning_changes(current, baseline)["state"], "unknown")
+
     def test_catalog_is_bounded_and_does_not_follow_external_links(self):
         with tempfile.TemporaryDirectory() as tmp:
             target = Path(tmp)

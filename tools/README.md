@@ -236,6 +236,13 @@ Permission/timing, freshness and retry-budget failures prevent child launch.
 Declared network, shared/external environments, installs and service startup are
 rejected; use their separately authorized project-owned routes instead.
 Child output goes to stderr; stdout is a gate/result JSON, not test acceptance.
+For registered lanes, read `lane_observation` alongside the final status.
+Discovery, child start, a verified case receipt and independently verified
+cleanup are distinct observations. A timeout after discovery with no receipt
+does not establish any case result. Check `failure_phase`, the child's share of
+the deadline and `command_health.phase_ms` before proposing a different route.
+`objective_budget` reports journal headroom, not permission to retry. Check
+unresolved cleanup and the previous attempt before spending more time.
 Target runners keep cleanup. [Validation lanes](../docs/validation-lanes.md)
 require discovery before automated tests and independent cleanup verification.
 See [command health](../docs/command-health.md) for automatic timing and local records.
@@ -491,25 +498,16 @@ bootstrap or historical log scan is introduced. Canonical field meanings remain
 in [Incident Repair Review](../framework/test-first-development.md#incident-repair-review).
 
 `python3 tools/alatyr.py doctor --target /path/to/project --incident-frontier --json`
-adds a bounded header-derived navigation view. It retains every active ancestor
-and declared failed gate, never retires tasks or narrows canonical validation.
-Default status/doctor does not read this additional view.
-Its `task_references` link the bound canonical model, completion evidence and
-owners instead of creating another mutable status record. These header links
-are not freshness-validated conclusions; inspect selected evidence before
-acting. Component progress, incident closure and runtime readiness stay distinct.
+reads headers, retaining active ancestors and declared failed gates.
+`task_references` point to models, completion evidence and owners; verify
+freshness. Navigation never retires tasks, narrows checks or proves closure.
 
-For one registered task, use
-`python3 tools/alatyr.py doctor --target /path/to/project --current-task TASK-ID --json`.
-The optional view resolves its digest-bound model/closure, not old narrative logs,
-and reuses canonical repair checks, selecting the named active task if needed.
-It separates recorded delivery, provisional finalization, installed/adopted
-controls and exercised evidence. An optional schema-7 `execution_dependencies`
-mapping yields declared ready/blocked/waiting obligations, never authority or
-accepted proof. Default health loads no extra task view. An unknown task is an
-explicit selection error; no selector is converted into a filesystem path.
-The installed delegate supports `doctor --current-task TASK-ID` too.
-Its status/doctor routes produce text; `--json` belongs to the source helper.
+`python3 tools/alatyr.py doctor --target /path/to/project --current-task TASK-ID --json`
+checks one registered task's bound model/closure, repairs, delivery, provisional
+finalization, adopted controls and exercised evidence. Schema-7
+`execution_dependencies` declares ready/blocked/waiting work, never permission
+or proof. Unknown IDs fail; selectors aren't paths. The installed delegate
+supports `doctor --current-task TASK-ID` in text; use source for `--json`.
 Before heavy execution on a registered task, the source helper can inspect
 prerequisites without requiring task closure:
 `python3 tools/alatyr.py doctor --target /path/to/project --initialization --current-task TASK-ID --json`.
@@ -521,30 +519,22 @@ Run at initialization or after prerequisite changes, not before every command.
 These flags belong to the source helper, not the installed delegate.
 Its architecture view preserves fact-OR-whole-owner routing, explains matches,
 and groups shared stale inputs without waiving any required item review.
-Health output reports dirty/detached/tracking orientation from the existing local
-Git snapshot. It never fetches, switches branches or selects checkout authority;
-tracking may be stale until an authorized fetch. No automatic repair occurs.
-Selected incident preflight distinguishes policy-free core
-work from a retained requirement lacking valid current policy. The latter
-routes to target-owner history review, never automatic removal or enablement;
-see [core repair recovery](../docs/core-repair-workflow.md#mistaken-reserved-id-capture).
-When `analysis_evidence` is present, this view also returns digest-bound
-next-action advice from the same dependency graph. Unknown costs remain unknown;
-advice neither verifies observations nor authorizes a probe. Current publication
-and target validation verify selected artifact hashes and retain pending duties.
-Canonical meanings: [evidence-guided analysis](../framework/task-decomposition.md#evidence-guided-analysis).
+Health shows local dirty/detached/tracking state. Tracking may be stale;
+no fetch, switch, authority selection or automatic repair occurs.
+For retained incident requirements without valid policy, seek owner
+[history review](../docs/core-repair-workflow.md#mistaken-reserved-id-capture);
+distinguish policy-free work. Never auto-enable or remove controls.
 
-Selected-task output also derives a bounded `execution_focus`: task/model
-binding, objective, scope, unresolved duties, re-anchor signals and a proposed
-probe with its completion condition. `candidates` contains declared-ready probes;
-`retained_candidates` preserves blocked, waiting or dependency-unconfigured work.
-Stale artifacts clear ready claims as well as advice. Unknown dependency mapping
-is not an adoption requirement. A focus exceeding 8,192 canonical bytes or 800
-structured words becomes `reference-required` with no action; use its model and
-active-projection references instead of treating a partial view as sufficient.
-Closed tasks propose no active action. Default health/bootstrap reads are unchanged.
-The view performs no new source reads, host interception, intent verification or
-execution; recheck current authorization and selected bindings before mutation.
+With `analysis_evidence`, [digest-bound advice](../framework/task-decomposition.md#evidence-guided-analysis)
+uses the dependency graph. Unknown costs stay unknown. Publication and validation
+check selected hashes and retain obligations. `execution_focus` binds task,
+model, objective, scope, open duties, re-anchor signals and probe stop condition.
+`candidates` lists declared-ready work; `retained_candidates` keeps waiting,
+blocked or unmapped work. Mapping stays optional. Stale artifacts revoke
+readiness and advice. Above 8,192 canonical bytes or 800 structured words,
+`reference-required` replaces actions with model and active-projection references.
+Closed tasks propose nothing. No new source reads, execution or intent verification;
+recheck authority and bindings before acting.
 
 `context-plan --knowledge-request .ai/.runtime/knowledge-query.json` explicitly
 searches named registered knowledge shards. A request has `schema_version: 1`,
@@ -554,30 +544,31 @@ searches named registered knowledge shards. A request has `schema_version: 1`,
 {"schema_version": 1, "stage": "initial", "shard_ids": ["example-area"], "selectors": {"project_areas": ["example-area"]}, "limit": 3}
 ```
 
-These are illustrative selector IDs, not repository facts. Use target-registered
-IDs. Unsearched shards, unresolved freshness triggers and actual use stay
-explicit. Applicable constraint overflow and contradictions block; selected
-owners and delivered results consume the ordinary context budget. No request
-means no additional scan. See [query rules](../framework/project-knowledge.md#explicit-planner-queries).
-Recurring incidents include a bounded pre-repair view of the original input,
-expected outcome, latest failed gate and adopted repair controls. Missing
-controls prompt an explicit adoption decision, not automatic enablement.
-Health distinguishes producer versions from the installed baseline; a newer
-tool comparison does not prove corruption of the older installation. Compact
-output groups repeated diagnostics without dropping raw JSON findings.
-For an explicitly selected active handoff, `doctor --current-task TASK_ID`
-also checks local runtime model/projection bindings through the canonical task
-evidence resolver. `current_task.runtime_readiness` distinguishes missing runtime
-from conflicting or invalid evidence while retaining any valid recorded
-disposition. Recovery prerequisites name each artifact and exact digest; inspect
-`restore-task` before a separately authorized write. This is not task closure,
-execution permission or acceptance. Unselected foreign handoffs need no local
-runtime, and ordinary health does not expand selected-task diagnostics.
-`doctor --work-overview` explicitly adds separate analysis-task and team-index
-headers; session presence remains a separate observation. Empty or stale team
-claims are not evidence that no work is active. Default health loads neither
-these indexes nor task history.
+Use registered IDs. Unsearched shards, freshness gaps and use stay explicit.
+Contradictions and required constraint overflow block. Results and owners
+share the context budget; no request means no scan. See
+[query rules](../framework/project-knowledge.md#explicit-planner-queries).
+
+Recurring incidents retain original input, expected result, failed gate and
+adopted controls. Decide missing controls explicitly. Compact health groups
+findings; JSON retains each. A version mismatch alone isn't corruption.
+`doctor --current-task TASK_ID` reports `current_task.runtime_readiness`:
+missing runtime differs from invalid evidence; recorded disposition survives.
+Review exact artifact digests with `restore-task` before separately approved
+writes. Unselected handoffs require no runtime. `doctor --work-overview`
+adds separate analysis and team headers, not liveness. Default health
+skips both indexes and history.
+
+`status --target <repo> --triage`: check the owning checkout and baseline;
+configured guards don't prove interception. On stalled handoff retain only the
+goal, last confirmed fact, blocker and next authorized decision.
 [Quick triage, stale support and guarded handoff](../docs/collaboration-worktrees.md#read-only-handoff).
+
+Save trusted `status --target <repo> --comparison-snapshot --json` outside
+the target. On the next required check add `--baseline-validation-report <prior.json>`
+instead of `--comparison-snapshot` (also on `doctor`). Warning counts preserve
+duplicates and input bindings. Incompatible reports, dirty producers or missing
+revisions yield unknown. No finding, gate or exit code changes; absence isn't repair.
 
 For profile-only backlog/reference discussion, `context-plan --document-warnings`
 adds an explicit bounded lookup for the final selected documents without claiming

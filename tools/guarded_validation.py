@@ -84,6 +84,8 @@ def run_validation(target: Path, provider: str, payload: dict, argv: list[str], 
             report = {**lane_result, "status": "execution-unverified" if started else "launch-blocked",
                       "checkpoint_required": True, "reason": str(exc)[:400]}
             report.pop("artifact", None)
+            report["failure_phase"] = "handoff"
+            report["limitation"] = "Earlier phase observations only; final handoff was not verified. Do not retry automatically."
             return report
         if not attempted:
             return {**result, "status": "launch-blocked", "checkpoint_required": True,

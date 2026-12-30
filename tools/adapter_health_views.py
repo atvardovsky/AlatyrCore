@@ -85,6 +85,40 @@ def finding_input(details: dict) -> tuple[str | None, str | None]:
     return None, None
 
 
+def warning_changes(report: dict, baseline: dict) -> dict:
+    """Advisory multiset comparison. A changed input is not unchanged evidence."""
+    from collections import Counter
+    from incident_planning import reconcile_findings
+
+    def bindings(payload):
+        counts = Counter()
+        for item in payload["findings"]:
+            if item["level"] != "warning":
+                continue
+            details = item.get("details", {})
+            if not isinstance(details, dict):
+                raise ValueError("invalid warning details")
+            path, digest = finding_input(details)
+            if path is None and ("runtime_binding" in details or "evidence_binding" in details):
+                raise ValueError("invalid structured warning input")
+            owner = details.get("task_id")
+            if owner is not None and not isinstance(owner, str):
+                raise ValueError("invalid warning task identity")
+            counts[(item["code"], item.get("path"), item["message"], path, digest, owner)] += 1
+        return counts
+
+    unknown = {"state": "unknown", "limitation": "No comparable baseline. All current findings still apply."}
+    if reconcile_findings(report, baseline)["state"] != "comparable":
+        return unknown
+    try:
+        current, previous = bindings(report), bindings(baseline)
+    except ValueError:
+        return unknown
+    return {"state": "comparable", "introduced": sum((current - previous).values()),
+            "carried": sum((current & previous).values()), "not_observed": sum((previous - current).values()),
+            "limitation": "Warning occurrences only. Absence does not prove repair; no finding is waived."}
+
+
 def repair_plan(view: TargetRepositoryView, findings: list[dict[str, Any]]) -> dict[str, Any]:
     """Explain observed prerequisites without waiving or reclassifying findings."""
     # Prefer artifact bindings emitted by the canonical evidence resolver. A

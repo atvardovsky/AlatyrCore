@@ -199,6 +199,16 @@ def health_payload(
     return payload
 
 
+def _baseline(path: Path) -> dict:
+    from cli_inputs import json_object
+    from target_adapter_validation.context import TargetRepositoryView
+    view = TargetRepositoryView(path.parent.resolve())
+    read = view.read_bytes_result(view.target / path.name, max_bytes=16 * 1024 * 1024)
+    if read.value is None or view.finalize():
+        raise ValueError("baseline must be a stable regular report of at most 16 MiB")
+    return json_object(read.value, "baseline report")
+
+
 def finding_line(finding: dict[str, Any]) -> str:
     code = finding.get("code", "<unknown>")
     message = finding.get("message", "")
@@ -356,6 +366,13 @@ def render_text(payload: dict[str, Any], *, mode: str = "doctor") -> str:
         lines.append("Active analysis tasks: " + str(overview["analysis_tasks"]["active_count"]))
         lines.append("Reported team claims: " + str(overview["team_claims"]["reported_entries"]) + " (freshness not verified)")
         lines.append(overview["limitation"])
+    delta = payload.get("warning_changes")
+    if delta is not None:
+        if delta["state"] == "comparable":
+            lines.append(f"Warning occurrences: {delta['introduced']} new, {delta['carried']} carried, "
+                         f"{delta['not_observed']} no longer observed (not proof of repair; none waived)")
+        else:
+            lines.append("Warning changes: unknown; check report compatibility. No warnings waived.")
     if mode == "status" and findings:
         lines.append("Finding details: run doctor for prioritized findings")
         return "\n".join(lines) + "\n"
@@ -427,7 +444,19 @@ def main() -> int:
         default="doctor",
         help="status emits compact health only; doctor includes repair routes and findings.",
     )
+    comparison = parser.add_mutually_exclusive_group()
+    comparison.add_argument("--comparison-snapshot", action="store_true",
+                            help="Bind a default health JSON report for later comparison.")
+    comparison.add_argument("--baseline-validation-report", type=Path,
+                            help="Compare warnings with an earlier snapshot; never waive findings.")
     args = parser.parse_args()
+    compare = args.comparison_snapshot or args.baseline_validation_report is not None
+    if compare and (args.triage or args.initialization or args.config or args.allow_local_path
+                    or args.required_capability or args.current_task or args.historical_evidence_index
+                    or args.framework_source or args.change_package or args.approval_record):
+        parser.error("comparison requires ordinary health checks with default validation inputs")
+    if args.comparison_snapshot and not args.json:
+        parser.error("--comparison-snapshot requires --json")
     if args.triage:
         if (args.mode != "status" or args.validation_phase != "acceptance" or args.allow_placeholders
                 or args.allow_local_path or args.strict_warnings or args.config or args.required_capability
@@ -441,7 +470,8 @@ def main() -> int:
         else:
             print("Triage only (not validated):", preview["state"])
             for name, value in preview["observations"].items():
-                print(f"{name}: {value if value is not None else 'unknown'}")
+                shown = json.dumps(value, ensure_ascii=True) if isinstance(value, str) else value
+                print(f"{name}: {shown if shown is not None else 'unknown'}")
             print(preview["next_action"])
         return 2 if preview["state"] == "unavailable" else 0
     if args.initialization and (not args.current_task or args.allow_placeholders or args.validation_phase != "acceptance"):
@@ -449,6 +479,15 @@ def main() -> int:
     if not args.initialization and (args.approval_record or args.change_package):
         parser.error("explicit approval/package selections require --initialization")
 
+    if compare:
+        from plan_target_upgrade import comparison_context
+        producer = Path(__file__).resolve().parents[1]
+        checkout = args.target.resolve()
+        try:
+            baseline = _baseline(args.baseline_validation_report) if args.baseline_validation_report else None
+        except (ValueError, OSError, RecursionError, RuntimeError) as exc:
+            parser.error(str(exc))
+        before = comparison_context(producer, checkout)
     payload = health_payload(
         target=args.target,
         framework_source=args.framework_source,
@@ -466,6 +505,11 @@ def main() -> int:
         change_packages=args.change_package,
         historical_evidence_index=args.historical_evidence_index,
     )
+    if compare:
+        payload["comparison_context"] = before if before and before == comparison_context(producer, checkout) else {}
+        if baseline is not None:
+            from adapter_health_views import warning_changes
+            payload["warning_changes"] = warning_changes(payload, baseline)
     if args.json:
         print(json.dumps(payload, indent=2, sort_keys=True))
     else:

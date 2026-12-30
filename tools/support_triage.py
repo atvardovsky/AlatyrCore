@@ -10,21 +10,35 @@ from target_adapter_validation.context import TargetRepositoryView
 
 def triage(target: Path, source: Path) -> dict:
     from adapter_health_views import tooling_comparison, work_overview
+    from lifecycle_policy import MAX_INPUT_BYTES, POLICY, enforcement_status
+    from target_adapter_validation.context import TargetFileState
     view = TargetRepositoryView(target)
     overview = work_overview(view)
     comparison = tooling_comparison(view, source)
+    policy = view.read_bytes_result(view.target / POLICY, max_bytes=MAX_INPUT_BYTES)
+    guard = enforcement_status(policy.value)
+    if policy.error and policy.status.state != TargetFileState.MISSING:
+        guard["state"] = "unknown"
     missing = [key for key in ("analysis_tasks", "team_claims") if overview[key]["diagnostic"]]
     changed = bool(view.finalize())
-    partial = missing or comparison["state"] == "unknown" or overview["analysis_tasks"]["active_count"] is None
+    partial = (missing or comparison["state"] == "unknown" or overview["analysis_tasks"]["active_count"] is None
+               or guard["state"] in {"unknown", "invalid"})
     return {"report_kind": "alatyr-adapter-triage", "schema_version": 1,
             "state": "unavailable" if changed else "partial" if partial else "observed",
             "acceptance_granted": False, "validation_performed": False,
             "observations": {} if changed else {
+                "checkout": str(view.target), "installed": comparison["installed_versions"]["framework"],
+                "producer": comparison["producer_versions"]["framework"],
+                "guard": guard["state"], "provider": guard["provider"] if guard["policy_enabled"] else None,
+                "native_evidence": guard["recorded_native_evidence"],
+                "command_interception_verified": guard["automatic_command_interception_verified"],
                 "tooling": comparison["state"], "active_headers": overview["analysis_tasks"]["active_count"],
                 "indexed_claims": overview["team_claims"]["reported_entries"], "unknown_indexes": missing},
             "next_action": "Repeat on stable inputs." if changed else
+                "Confirm the owning checkout and baseline before relying on this adapter; never switch implicitly."
+                if comparison["state"] != "same-declared-versions" else
                 "Check selected claims with cooperation-preflight --review-claims; use doctor for findings and full validation for acceptance.",
-            "limitation": "Header observations only. No liveness, support freshness, authorization or acceptance."}
+            "limitation": "This checkout only. Confirm the adapter owner. Headers do not prove liveness; policy is not interception. No authorization or acceptance."}
 
 
 def _inventory(view):
